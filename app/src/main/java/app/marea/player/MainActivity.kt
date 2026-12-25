@@ -146,16 +146,20 @@ private fun MainShell(vm: MareaViewModel, access: PhoneAccess) {
                 }
             }
             if (!typing) {
-                MiniPlayer(vm)
+                val linked = vm.linked
+                if (linked != null) LinkedMiniPlayer(vm, linked) else MiniPlayer(vm)
                 BottomBar(vm)
             }
         }
         AnimatedVisibility(
-            visible = vm.playerOpen && vm.player.trackId != null,
+            visible = vm.playerOpen && (vm.linked != null || vm.player.trackId != null),
             enter = slideInVertically { it },
             exit = slideOutVertically { it }
         ) {
-            Box(Modifier.fillMaxSize()) { PlayerScreen(vm) { menuFor = it } }
+            Box(Modifier.fillMaxSize()) {
+                val linked = vm.linked
+                if (linked != null) LinkedPlayerScreen(vm, linked) else PlayerScreen(vm) { menuFor = it }
+            }
         }
         SnackbarHost(
             snackbar,

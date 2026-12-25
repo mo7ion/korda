@@ -4,7 +4,7 @@
 
 ## Features
 
-- **Search and stream:** find songs by title or artist, or browse trending music by genre. Popular commercial songs also show up and open in Apple Music, Spotify or YouTube. Streaming is powered by the public [Audius](https://audius.co) API.
+- **Search and stream:** find songs by title or artist, or browse trending music by genre. Popular commercial songs also show up: your own Spotify, YouTube Music or Apple Music app plays them, and you control them from the Korda player. Streaming is powered by the public [Audius](https://audius.co) API.
 - **Chord of the moment:** a mix that changes with the time of day and learns from what you play.
 - **Your collection:** favorites, playlists and queue, for both online songs and files on your phone.
 - **Full player:** background playback, lock screen controls, shuffle, repeat and sleep timer.
@@ -33,6 +33,8 @@ Built with Kotlin, Jetpack Compose, Media3 and Coil.
 ## Privacy
 
 Favorites, playlists and listening history stay on your phone, and may be included in your Android backup if you have it enabled. Searches go to Audius and to the Apple iTunes Search API; playback requests for online songs go to Audius.
+
+Controlling another music app is optional and needs Android's notification access. Korda uses it only for media controls and does not read or store notifications. The limits of the other app, such as ads or skips, still apply.
 
 ## Music and credits
 

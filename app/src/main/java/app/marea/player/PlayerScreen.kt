@@ -130,7 +130,7 @@ fun PlayerScreen(vm: MareaViewModel, onMenu: (MenuTarget) -> Unit) {
             ) { Store.toggleFavorite(track.id) }
         }
 
-        SeekBar(vm, track)
+        OwnSeekBar(vm, track)
 
         Row(
             Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -182,17 +182,22 @@ private fun PanelButton(icon: Int, label: String, active: Boolean, onClick: () -
 }
 
 @Composable
-private fun SeekBar(vm: MareaViewModel, track: Track) {
+private fun OwnSeekBar(vm: MareaViewModel, track: Track) {
     val position by rememberPosition(vm)
-    var dragged by remember(track.id) { mutableStateOf<Float?>(null) }
-    val total = vm.player.durationMs.coerceAtLeast(1L).toFloat()
+    SeekBar(track.id, position, vm.player.durationMs) { vm.seek(it) }
+}
+
+@Composable
+fun SeekBar(trackKey: Any, position: Long, duration: Long, onSeek: (Long) -> Unit) {
+    var dragged by remember(trackKey) { mutableStateOf<Float?>(null) }
+    val total = duration.coerceAtLeast(1L).toFloat()
     val shown = (dragged ?: position.toFloat()).coerceIn(0f, total)
     Column {
         Slider(
             value = shown,
             onValueChange = { dragged = it },
             onValueChangeFinished = {
-                dragged?.let { vm.seek(it.toLong()) }
+                dragged?.let { onSeek(it.toLong()) }
                 dragged = null
             },
             valueRange = 0f..total,
@@ -209,7 +214,7 @@ private fun SeekBar(vm: MareaViewModel, track: Track) {
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(formatTime(shown.toLong()), color = Mist, fontSize = 13.sp)
-            Text(formatTime(vm.player.durationMs), color = Mist, fontSize = 13.sp)
+            Text(formatTime(duration), color = Mist, fontSize = 13.sp)
         }
     }
 }

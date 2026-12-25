@@ -105,10 +105,16 @@
     <string name="credits">Music, artwork and lyrics belong to their respective owners. Online songs are streamed from Audius. Korda is an independent app, not affiliated with Audius, Apple, Spotify or YouTube.</string>
     <string name="genres">Browse genres</string>
     <string name="famous">Popular songs</string>
-    <string name="famous_hint">These open in Apple Music, Spotify or YouTube.</string>
     <string name="play_here">Play in Korda</string>
     <string name="show_more">Show more</string>
     <string name="listen_on">Listen to %1$s on</string>
+    <string name="link_service">Korda music controls</string>
+    <string name="link_why">To show and control the song in Korda\'s player, it needs notification access. Korda doesn\'t read your notifications: it only uses the music controls.</string>
+    <string name="link_allow">Connect controls</string>
+    <string name="link_blocked">Blocked? App info, ⋮ menu, allow restricted settings</string>
+    <string name="link_return">When the song starts, come back to Korda</string>
+    <string name="playing_on">Playing on %1$s</string>
+    <string name="famous_hint">Your music app plays them, you control them from Korda.</string>
     <plurals name="tracks">
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>

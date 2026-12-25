@@ -13,7 +13,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "2.1"
+        versionName = "2.2"
     }
 
     // The official signing key is private. Without it, builds use the local debug key.

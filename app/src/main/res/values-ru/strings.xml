@@ -105,10 +105,16 @@
     <string name="credits">Музыка, обложки и тексты принадлежат их авторам. Онлайн-треки транслируются с Audius. Korda — независимое приложение, не связанное с Audius, Apple, Spotify или YouTube.</string>
     <string name="genres">Жанры</string>
     <string name="famous">Известные треки</string>
-    <string name="famous_hint">Открываются в Apple Music, Spotify или YouTube.</string>
     <string name="play_here">Слушать в Korda</string>
     <string name="show_more">Показать ещё</string>
     <string name="listen_on">Слушать %1$s в</string>
+    <string name="link_service">Управление музыкой в Korda</string>
+    <string name="link_why">Чтобы видеть трек и управлять им в плеере Korda, нужен доступ к уведомлениям. Korda не читает ваши уведомления и использует только управление музыкой.</string>
+    <string name="link_allow">Подключить управление</string>
+    <string name="link_blocked">Заблокировано? О приложении, меню ⋮, разрешить ограниченные настройки</string>
+    <string name="link_return">Когда трек начнётся, вернитесь в Korda</string>
+    <string name="playing_on">Воспроизводится в %1$s</string>
+    <string name="famous_hint">Их играет ваше музыкальное приложение, а управляете вы из Korda.</string>
     <plurals name="tracks">
         <item quantity="one">%d трек</item>
         <item quantity="few">%d трека</item>

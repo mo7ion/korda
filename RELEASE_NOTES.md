@@ -2,8 +2,9 @@
 
 ### What's new
 
+- Connected player: play popular songs with your Spotify, YouTube Music or Apple Music app and control them from Korda
 - Fixed: search results were cut off while the keyboard was open
-- Search now finds artists and popular songs, which open in Apple Music, Spotify or YouTube
+- Search now finds artists and popular songs
 - Load more results, and browse by genre
 - Refined design: new typeface, artwork, player and navigation bar
 - Language selection and credits on first launch

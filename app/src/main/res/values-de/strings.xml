@@ -105,10 +105,16 @@
     <string name="credits">Musik, Cover und Songtexte gehören ihren jeweiligen Urhebern. Online-Songs werden von Audius gestreamt. Korda ist eine unabhängige App und nicht mit Audius, Apple, Spotify oder YouTube verbunden.</string>
     <string name="genres">Genres entdecken</string>
     <string name="famous">Bekannte Songs</string>
-    <string name="famous_hint">Sie öffnen sich in Apple Music, Spotify oder YouTube.</string>
     <string name="play_here">In Korda anhören</string>
     <string name="show_more">Mehr anzeigen</string>
     <string name="listen_on">%1$s anhören mit</string>
+    <string name="link_service">Korda-Musiksteuerung</string>
+    <string name="link_why">Um den Song im Player von Korda anzuzeigen und zu steuern, ist der Benachrichtigungszugriff nötig. Korda liest deine Benachrichtigungen nicht, sondern nutzt nur die Musiksteuerung.</string>
+    <string name="link_allow">Steuerung verbinden</string>
+    <string name="link_blocked">Blockiert? App-Info, Menü ⋮, eingeschränkte Einstellungen zulassen</string>
+    <string name="link_return">Wenn der Song startet, kehre zu Korda zurück</string>
+    <string name="playing_on">Wiedergabe über %1$s</string>
+    <string name="famous_hint">Deine Musik-App spielt sie, du steuerst sie in Korda.</string>
     <plurals name="tracks">
         <item quantity="one">%d Song</item>
         <item quantity="other">%d Songs</item>

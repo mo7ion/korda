@@ -112,6 +112,26 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
         byId = Store.data.value.online + tracks.orEmpty().associateBy { it.id }
     }
 
+    /** Il brano dell'altra app, quando è quello l'ultimo ascoltato. */
+    val linked: LinkedTrack?
+        get() = Linked.now?.takeIf { !player.isPlaying && (it.isPlaying || linkedLast) }
+    private var linkedLast by mutableStateOf(false)
+
+    /** Restituisce false se bisogna prima scegliere l'app o collegare i comandi. */
+    fun playFamous(song: StoreSong): Boolean {
+        val app = getApplication<Application>()
+        val target = Linked.preferred(app) ?: return false
+        if (!Linked.hasAccess(app)) return false
+        startFamous(target, song)
+        return true
+    }
+
+    fun startFamous(target: LinkedApp, song: StoreSong) {
+        controller?.pause()
+        linkedLast = true
+        if (!Linked.play(getApplication<Application>(), target, song)) say(R.string.link_return)
+    }
+
     fun openWeb(url: String) {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { getApplication<Application>().startActivity(intent) }
@@ -122,6 +142,7 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refresh(allowed: Boolean) {
+        Linked.connect(getApplication<Application>())
         if (trending is Load.Failed) loadTrending()
         viewModelScope.launch {
             val list = if (!allowed) emptyList() else withContext(Dispatchers.IO) {
@@ -159,6 +180,7 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
                 next += QueueItem(i, c.getMediaItemAt(i).mediaId.toLongOrNull() ?: -1L)
             }
         }
+        if (c.isPlaying) linkedLast = false
         val id = c.currentMediaItem?.mediaId?.toLongOrNull()
         player = PlayerUi(
             trackId = id,

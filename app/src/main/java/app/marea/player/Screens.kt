@@ -335,9 +335,9 @@ private fun Results(vm: MareaViewModel, term: String, phone: List<Track>, onMenu
                 )
             }
             items(if (allFamous) famous else famous.take(4)) { s ->
-                StoreRow(s) {
+                StoreRow(s, onOptions = { opened = s }) {
                     focus.clearFocus()
-                    opened = s
+                    if (!vm.playFamous(s)) opened = s
                 }
             }
             if (!allFamous && famous.size > 4) item { MoreButton { allFamous = true } }
@@ -380,24 +380,7 @@ private fun Results(vm: MareaViewModel, term: String, phone: List<Track>, onMenu
         }
     }
 
-    opened?.let { s ->
-        ModalBottomSheet(onDismissRequest = { opened = null }, containerColor = Deep, contentColor = Foam) {
-            val words = Uri.encode(s.title + " " + s.artist)
-            fun open(url: String) {
-                opened = null
-                vm.openWeb(url)
-            }
-            Column(Modifier.padding(bottom = 24.dp)) {
-                Text(
-                    tr(R.string.listen_on, s.title), Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-                    fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis
-                )
-                MenuRow(R.drawable.ic_open, "Apple Music") { open(s.link) }
-                MenuRow(R.drawable.ic_open, "Spotify") { open("https://open.spotify.com/search/$words") }
-                MenuRow(R.drawable.ic_open, "YouTube") { open("https://www.youtube.com/results?search_query=$words") }
-            }
-        }
-    }
+    opened?.let { FamousSheet(vm, it) { opened = null } }
 }
 
 @Composable
@@ -408,9 +391,9 @@ private fun MoreButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun StoreRow(song: StoreSong, onClick: () -> Unit) {
+private fun StoreRow(song: StoreSong, onOptions: () -> Unit, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Cover(song.title.hashCode().toLong(), song.title, Modifier.size(52.dp), art = song.artworkUrl)
@@ -418,7 +401,7 @@ private fun StoreRow(song: StoreSong, onClick: () -> Unit) {
             Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
             Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Mist, fontSize = 13.sp)
         }
-        Icon(painterResource(R.drawable.ic_open), null, Modifier.size(20.dp), tint = Mist)
+        IconAction(R.drawable.ic_more, tr(R.string.options_for, song.title), Mist, onClick = onOptions)
     }
 }
 
