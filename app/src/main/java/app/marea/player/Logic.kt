@@ -1,0 +1,129 @@
+package app.marea.player
+
+import java.text.Normalizer
+import kotlin.random.Random
+
+/** Logica pura, senza dipendenze da Android. */
+data class Track(
+    val id: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val albumId: Long,
+    val durationMs: Long,
+    val trackNumber: Int,
+    val addedAt: Long,
+    // Solo per i brani online.
+    val remoteId: String? = null,
+    val remoteArtistId: String? = null,
+    val artworkUrl: String? = null,
+    val link: String? = null
+)
+
+/** Numero stabile e negativo per un brano online: quelli del telefono sono sempre positivi. */
+fun onlineId(remoteId: String): Long {
+    var h = -3750763034362895579L
+    remoteId.forEach { h = (h xor it.code.toLong()) * 1099511628211L }
+    return -(h ushr 2) - 2
+}
+
+data class Playlist(val id: Long, val name: String, val trackIds: List<Long>)
+
+/** [byMoment] conta gli ascolti per ciascun [Moment], nello stesso ordine. */
+data class PlayStat(val count: Int, val lastPlayed: Long, val byMoment: List<Int>)
+
+data class LyricLine(val timeMs: Long?, val text: String)
+
+enum class Moment {
+    MORNING, AFTERNOON, EVENING, NIGHT;
+
+    companion object {
+        fun of(hour: Int): Moment = when (hour) {
+            in 5..11 -> MORNING
+            in 12..17 -> AFTERNOON
+            in 18..22 -> EVENING
+            else -> NIGHT
+        }
+    }
+}
+
+private val marks = Regex("\\p{Mn}+")
+
+fun normalize(text: String): String =
+    marks.replace(Normalizer.normalize(text, Normalizer.Form.NFD), "").lowercase().trim()
+
+/** Ogni parola cercata deve comparire in titolo, artista o album; prima i titoli che iniziano così. */
+fun searchTracks(tracks: List<Track>, query: String): List<Track> {
+    val q = normalize(query)
+    if (q.isEmpty()) return emptyList()
+    val words = q.split(Regex("\\s+"))
+    return tracks.mapNotNull { t ->
+        val title = normalize(t.title)
+        val all = title + " " + normalize(t.artist) + " " + normalize(t.album)
+        if (words.all { it in all }) {
+            val rank = when {
+                title.startsWith(q) -> 0
+                q in title -> 1
+                else -> 2
+            }
+            rank to t
+        } else null
+    }.sortedBy { it.first }.map { it.second }
+}
+
+/** I brani più ascoltati in questo momento della giornata, completati con altri a caso. */
+fun tideMix(
+    tracks: List<Track>,
+    stats: Map<Long, PlayStat>,
+    moment: Moment,
+    size: Int = 40,
+    random: Random = Random.Default
+): List<Track> {
+    fun plays(t: Track) = stats[t.id]?.byMoment?.getOrNull(moment.ordinal) ?: 0
+    val known = tracks.filter { plays(it) > 0 }.sortedByDescending { plays(it) }.take(size / 2)
+    val chosen = known.map { it.id }.toSet()
+    val fresh = tracks.filter { it.id !in chosen }.shuffled(random).take(size - known.size)
+    return (known + fresh).shuffled(random)
+}
+
+private val stamp = Regex("\\[(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?]")
+private val tag = Regex("^\\[[a-zA-Z#]+:.*]$")
+private val offsetTag = Regex("^\\[offset:\\s*([+-]?\\d+)\\s*]$", RegexOption.IGNORE_CASE)
+
+/** Legge un file .lrc; se non ci sono tempi restituisce il testo semplice. */
+fun parseLyrics(source: String): List<LyricLine> {
+    val timed = mutableListOf<LyricLine>()
+    val plain = mutableListOf<LyricLine>()
+    var offset = 0L
+    source.removePrefix("\uFEFF").lineSequence().map { it.trim() }.forEach { line ->
+        val shift = offsetTag.find(line)
+        val stamps = stamp.findAll(line).toList()
+        when {
+            shift != null -> offset = shift.groupValues[1].toLongOrNull() ?: 0L
+            stamps.isNotEmpty() -> {
+                val text = stamp.replace(line, "").trim()
+                stamps.forEach { m ->
+                    val (min, sec, frac) = m.destructured
+                    val ms = if (frac.isEmpty()) 0L else frac.padEnd(3, '0').toLong()
+                    timed += LyricLine(min.toLong() * 60_000 + sec.toLong() * 1000 + ms, text)
+                }
+            }
+            tag.matches(line) -> Unit
+            else -> plain += LyricLine(null, line)
+        }
+    }
+    if (timed.isEmpty()) return plain.dropWhile { it.text.isEmpty() }.dropLastWhile { it.text.isEmpty() }
+    return timed.map { it.copy(timeMs = ((it.timeMs ?: 0L) - offset).coerceAtLeast(0L)) }
+        .sortedBy { it.timeMs }
+}
+
+fun activeLine(lines: List<LyricLine>, positionMs: Long): Int =
+    lines.indexOfLast { it.timeMs != null && it.timeMs <= positionMs }
+
+fun formatTime(ms: Long): String {
+    val s = ms.coerceAtLeast(0L) / 1000
+    val h = s / 3600
+    val m = s % 3600 / 60
+    val sec = (s % 60).toString().padStart(2, '0')
+    return if (h > 0) "$h:${m.toString().padStart(2, '0')}:$sec" else "$m:$sec"
+}

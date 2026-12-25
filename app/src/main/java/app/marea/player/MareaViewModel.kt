@@ -1,0 +1,255 @@
+package app.marea.player
+
+import android.app.Application
+import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.random.Random
+
+data class QueueItem(val index: Int, val trackId: Long)
+
+data class PlayerUi(
+    val trackId: Long? = null,
+    val isPlaying: Boolean = false,
+    val durationMs: Long = 0L,
+    val shuffle: Boolean = false,
+    val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    val upNext: List<QueueItem> = emptyList(),
+    /** Posizione a musica ferma: fa aggiornare la barra anche se la sposti in pausa. */
+    val pausedAt: Long = 0L
+)
+
+enum class Tab { NOW, SEARCH, COLLECTION }
+
+sealed interface Detail {
+    data class Album(val id: Long) : Detail
+    data class Artist(val name: String, val remoteId: String? = null) : Detail
+    data class OfPlaylist(val id: Long) : Detail
+}
+
+class MareaViewModel(app: Application) : AndroidViewModel(app) {
+    /** Brani del telefono; null finché la prima lettura non è finita. */
+    var tracks by mutableStateOf<List<Track>?>(null)
+        private set
+    var byId by mutableStateOf<Map<Long, Track>>(emptyMap())
+        private set
+    var player by mutableStateOf(PlayerUi())
+        private set
+    var message by mutableStateOf<String?>(null)
+    var lyricsVersion by mutableStateOf(0)
+        private set
+
+    var tab by mutableStateOf(Tab.NOW)
+    var detail by mutableStateOf<Detail?>(null)
+    var infoOpen by mutableStateOf(false)
+    var playerOpen by mutableStateOf(false)
+    var trending by mutableStateOf<Load>(Load.Loading)
+        private set
+    var genre by mutableStateOf<String?>(null)
+    var shelf by mutableStateOf(0)
+    var query by mutableStateOf("")
+
+    private var controller: MediaController? = null
+    private val controllerFuture: ListenableFuture<MediaController>
+
+    init {
+        Store.init(app)
+        val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
+        controllerFuture = MediaController.Builder(app, token).buildAsync()
+        controllerFuture.addListener({
+            val c = runCatching { controllerFuture.get() }.getOrNull()
+            if (c != null) {
+                controller = c
+                c.addListener(object : Player.Listener {
+                    override fun onEvents(player: Player, events: Player.Events) = sync()
+                    override fun onPlayerError(error: PlaybackException) {
+                        say(if (error.isNetwork()) R.string.no_net_body else R.string.bad_file)
+                    }
+                })
+                restoreQueue()
+                sync()
+            }
+        }, ContextCompat.getMainExecutor(app))
+        loadTrending()
+    }
+
+    suspend fun fetch(block: () -> List<Track>): Load = withContext(Dispatchers.IO) {
+        runCatching { block() }.fold({ Load.Ready(it) }, { Load.Failed })
+    }
+
+    /** Come [fetch], ma se qualcosa va storto la sezione semplicemente non compare. */
+    suspend fun <T> optional(block: () -> List<T>): List<T> = withContext(Dispatchers.IO) {
+        runCatching { block() }.getOrDefault(emptyList())
+    }
+
+    fun loadTrending() {
+        trending = Load.Loading
+        viewModelScope.launch { trending = fetch { Catalog.trending(null) } }
+    }
+
+    /** Conserva la scheda dei brani online, per ritrovarli in coda, preferiti e playlist. */
+    fun keep(list: List<Track>) {
+        Store.remember(list)
+        rebuild()
+    }
+
+    private fun rebuild() {
+        byId = Store.data.value.online + tracks.orEmpty().associateBy { it.id }
+    }
+
+    fun openWeb(url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { getApplication<Application>().startActivity(intent) }
+    }
+
+    fun say(id: Int, vararg args: Any) {
+        message = Lang.wrap(getApplication<Application>()).getString(id, *args)
+    }
+
+    fun refresh(allowed: Boolean) {
+        if (trending is Load.Failed) loadTrending()
+        viewModelScope.launch {
+            val list = if (!allowed) emptyList() else withContext(Dispatchers.IO) {
+                runCatching { MusicLibrary.load(Lang.wrap(getApplication<Application>())) }.getOrDefault(emptyList())
+            }
+            tracks = list
+            rebuild()
+            restoreQueue()
+        }
+    }
+
+    /** Alla riapertura ritrovi la coda dove l'avevi lasciata, in pausa. */
+    private fun restoreQueue() {
+        val c = controller ?: return
+        if (tracks == null || c.mediaItemCount > 0) return
+        val saved = Store.data.value
+        val current = saved.queue.getOrNull(saved.queueIndex)
+        val list = saved.queue.mapNotNull { byId[it] }
+        if (list.isEmpty()) return
+        val index = list.indexOfFirst { it.id == current }
+        val position = if (index >= 0) saved.queuePosition else 0L
+        c.setMediaItems(list.map { it.toMediaItem() }, index.coerceAtLeast(0), position)
+        c.prepare()
+    }
+
+    private fun sync() {
+        val c = controller ?: return
+        val timeline = c.currentTimeline
+        val next = mutableListOf<QueueItem>()
+        if (!timeline.isEmpty) {
+            var i = c.currentMediaItemIndex
+            while (next.size < 200) {
+                i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, c.shuffleModeEnabled)
+                if (i == C.INDEX_UNSET) break
+                next += QueueItem(i, c.getMediaItemAt(i).mediaId.toLongOrNull() ?: -1L)
+            }
+        }
+        val id = c.currentMediaItem?.mediaId?.toLongOrNull()
+        player = PlayerUi(
+            trackId = id,
+            isPlaying = c.isPlaying,
+            durationMs = if (c.duration > 0) c.duration else id?.let { byId[it]?.durationMs } ?: 0L,
+            shuffle = c.shuffleModeEnabled,
+            repeatMode = c.repeatMode,
+            upNext = next,
+            pausedAt = if (c.isPlaying) 0L else c.currentPosition
+        )
+    }
+
+    fun position(): Long = controller?.currentPosition ?: 0L
+
+    fun play(list: List<Track>, index: Int) {
+        val c = controller ?: return
+        if (list.isEmpty()) return
+        keep(list)
+        c.setMediaItems(list.map { it.toMediaItem() }, index, 0L)
+        c.prepare()
+        c.play()
+    }
+
+    fun playAll(list: List<Track>, shuffle: Boolean) {
+        val c = controller ?: return
+        if (list.isEmpty()) return
+        c.shuffleModeEnabled = shuffle
+        play(list, if (shuffle) Random.nextInt(list.size) else 0)
+    }
+
+    fun playNext(track: Track) {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) return play(listOf(track), 0)
+        keep(listOf(track))
+        c.addMediaItem(c.currentMediaItemIndex + 1, track.toMediaItem())
+        say(if (c.shuffleModeEnabled) R.string.queued else R.string.queued_next)
+    }
+
+    fun addToQueue(track: Track) {
+        val c = controller ?: return
+        if (c.mediaItemCount == 0) return play(listOf(track), 0)
+        keep(listOf(track))
+        c.addMediaItem(track.toMediaItem())
+        say(R.string.queued)
+    }
+
+    fun toggle() {
+        val c = controller ?: return
+        if (c.isPlaying) {
+            c.pause()
+            return
+        }
+        if (c.playbackState == Player.STATE_IDLE) c.prepare()
+        if (c.playbackState == Player.STATE_ENDED) c.seekToDefaultPosition()
+        c.play()
+    }
+
+    fun next() { controller?.seekToNext() }
+    fun previous() { controller?.seekToPrevious() }
+    fun seek(ms: Long) { controller?.seekTo(ms) }
+    fun jumpTo(index: Int) {
+        val c = controller ?: return
+        c.seekToDefaultPosition(index)
+        c.play()
+    }
+    fun removeFromQueue(index: Int) { controller?.removeMediaItem(index) }
+    fun toggleShuffle() { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }
+    fun cycleRepeat() {
+        val c = controller ?: return
+        c.repeatMode = when (c.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
+
+    suspend fun lyrics(id: Long): List<LyricLine> = withContext(Dispatchers.IO) {
+        MusicLibrary.readLyrics(getApplication<Application>(), id)
+    }
+
+    fun importLyrics(id: Long, uri: Uri) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                MusicLibrary.importLyrics(getApplication<Application>(), id, uri)
+            }
+            if (ok) lyricsVersion++ else say(R.string.bad_lyrics)
+        }
+    }
+
+    override fun onCleared() {
+        MediaController.releaseFuture(controllerFuture)
+        controller = null
+    }
+}
