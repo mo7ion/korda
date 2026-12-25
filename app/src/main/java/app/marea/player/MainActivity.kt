@@ -17,6 +17,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -26,6 +29,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -131,39 +136,66 @@ private fun MainShell(vm: MareaViewModel, access: PhoneAccess) {
         if (vm.detail != null) vm.detail = null else vm.tab = Tab.NOW
     }
 
+    val linked = vm.linked
+    val colors = rememberArtColors(linked?.asPlaying() ?: vm.player.trackId?.let { vm.byId[it] }?.asPlaying())
     Box(Modifier.fillMaxSize().background(Night)) {
+        Box(
+            Modifier.fillMaxWidth().height(340.dp)
+                .background(Brush.verticalGradient(listOf(colors.first.copy(alpha = 0.55f), Color.Transparent)))
+        )
         // Il margine della tastiera si applica qui, una volta sola, e le barre si nascondono mentre scrivi.
         val typing = WindowInsets.isImeVisible
         Column(Modifier.fillMaxSize().imePadding()) {
             Box(Modifier.weight(1f).statusBarsPadding()) {
-                val detail = vm.detail
                 val onMenu: (MenuTarget) -> Unit = { menuFor = it }
-                when {
-                    detail != null -> DetailScreen(vm, detail, onMenu)
-                    vm.tab == Tab.NOW -> NowScreen(vm, onMenu)
-                    vm.tab == Tab.SEARCH -> SearchScreen(vm, onMenu)
-                    else -> CollectionScreen(vm, access, onMenu)
+                Crossfade(vm.detail to vm.tab, animationSpec = tween(260), label = "schermata") { (detail, tab) ->
+                    when {
+                        detail != null -> DetailScreen(vm, detail, onMenu)
+                        tab == Tab.NOW -> NowScreen(vm, onMenu)
+                        tab == Tab.SEARCH -> SearchScreen(vm, onMenu)
+                        else -> CollectionScreen(vm, access, onMenu)
+                    }
                 }
             }
+            vm.starting?.let {
+                Text(
+                    tr(R.string.link_starting, it), Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    color = Amber, fontSize = 13.sp, textAlign = TextAlign.Center
+                )
+            }
             if (!typing) {
-                val linked = vm.linked
-                if (linked != null) LinkedMiniPlayer(vm, linked) else MiniPlayer(vm)
+                if (linked != null) LinkedMiniPlayer(vm, linked, colors) else MiniPlayer(vm, colors)
                 BottomBar(vm)
             }
         }
         AnimatedVisibility(
             visible = vm.playerOpen && (vm.linked != null || vm.player.trackId != null),
-            enter = slideInVertically { it },
-            exit = slideOutVertically { it }
+            enter = slideInVertically(spring(dampingRatio = 0.88f, stiffness = 320f)) { it },
+            exit = slideOutVertically(tween(280)) { it }
         ) {
             Box(Modifier.fillMaxSize()) {
-                val linked = vm.linked
-                if (linked != null) LinkedPlayerScreen(vm, linked) else PlayerScreen(vm) { menuFor = it }
+                if (linked != null) LinkedPlayerScreen(vm, linked, colors) else PlayerScreen(vm, colors) { menuFor = it }
             }
         }
         SnackbarHost(
             snackbar,
             Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 150.dp)
+        )
+    }
+
+    vm.unanswered?.let { (app, song) ->
+        val context = LocalContext.current
+        AlertDialog(
+            onDismissRequest = { vm.unanswered = null },
+            title = { Text(tr(R.string.link_failed, app.name)) },
+            text = { Text(tr(R.string.link_failed_body, app.name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.unanswered = null
+                    Linked.openAndReturn(context.applicationContext, app, song)
+                }) { Text(tr(R.string.link_open, app.name)) }
+            },
+            dismissButton = { TextButton(onClick = { vm.unanswered = null }) { Text(tr(R.string.cancel)) } }
         )
     }
 

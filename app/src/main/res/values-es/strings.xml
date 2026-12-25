@@ -112,9 +112,14 @@
     <string name="link_why">Para ver y controlar la canción en el reproductor de Korda hace falta el acceso a las notificaciones. Korda no lee tus notificaciones: solo usa los controles de música.</string>
     <string name="link_allow">Conectar controles</string>
     <string name="link_blocked">¿Bloqueado? Información de la app, menú ⋮, permitir ajustes restringidos</string>
-    <string name="link_return">Cuando empiece la canción, vuelve a Korda</string>
     <string name="playing_on">Reproduciendo en %1$s</string>
     <string name="famous_hint">Los reproduce tu app de música y los controlas desde Korda.</string>
+    <string name="link_starting">Iniciando con %1$s…</string>
+    <string name="link_failed">%1$s no responde</string>
+    <string name="link_failed_body">La canción no empezó en segundo plano. Puedes abrir %1$s: tras unos segundos, Korda intentará volver.</string>
+    <string name="link_open">Abrir %1$s</string>
+    <string name="filter_all">Todo</string>
+    <string name="filter_songs">Canciones</string>
     <plurals name="tracks">
         <item quantity="one">%d canción</item>
         <item quantity="other">%d canciones</item>

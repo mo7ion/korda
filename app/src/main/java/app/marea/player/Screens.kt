@@ -192,10 +192,19 @@ fun SearchScreen(vm: MareaViewModel, onMenu: (MenuTarget) -> Unit) {
             keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
             shape = RoundedCornerShape(12.dp),
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = Deep, unfocusedContainerColor = Deep,
+                focusedContainerColor = Foam.copy(alpha = 0.12f), unfocusedContainerColor = Foam.copy(alpha = 0.10f),
                 focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent
             )
         )
+        if (query.isNotBlank()) Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                SearchFilter.ALL to R.string.filter_all, SearchFilter.SONGS to R.string.filter_songs,
+                SearchFilter.ARTISTS to R.string.artists, SearchFilter.PLAYLISTS to R.string.playlists
+            ).forEach { (f, label) -> GlassPill(tr(label), vm.filter == f) { vm.filter = f } }
+        }
         when {
             query.isNotBlank() && term.isNotEmpty() -> key(term) { Results(vm, term, phone, onMenu) }
             query.isNotBlank() -> SkeletonRows()
@@ -279,7 +288,15 @@ private fun Results(vm: MareaViewModel, term: String, phone: List<Track>, onMenu
         value = Load.Loading
         value = vm.fetch { Catalog.search(term) }
     }
-    val artists by produceState(emptyList<ArtistCard>(), attempt) { value = vm.optional { Catalog.artists(term) } }
+    val filter = vm.filter
+    val showSongs = filter == SearchFilter.ALL || filter == SearchFilter.SONGS
+    // null: ancora in arrivo.
+    val foundArtists by produceState<List<ArtistCard>?>(null, attempt) { value = vm.optional { Catalog.artists(term) } }
+    val foundPlaylists by produceState<List<PlaylistCard>?>(null, attempt) { value = vm.optional { Catalog.playlists(term) } }
+    val artists = foundArtists.orEmpty()
+    val playlists = foundPlaylists.orEmpty()
+    val data by Store.data.collectAsStateWithLifecycle()
+    val mine = remember(data.playlists) { data.playlists.filter { normalize(term) in normalize(it.name) } }
     val famous by produceState(emptyList<StoreSong>(), attempt) {
         delay(300) // Apple accetta poche richieste al minuto
         value = vm.optional { Catalog.famous(term, country) }
@@ -298,10 +315,26 @@ private fun Results(vm: MareaViewModel, term: String, phone: List<Track>, onMenu
             focus.clearFocus()
         }
     }
-    LaunchedEffect(state, artists, famous) { if (!touched) scroll.scrollToItem(0) }
+    LaunchedEffect(state, foundArtists, foundPlaylists, famous) { if (!touched) scroll.scrollToItem(0) }
+    LaunchedEffect(filter) { scroll.scrollToItem(0) }
 
     LazyColumn(state = scroll, contentPadding = PaddingValues(bottom = 16.dp)) {
-        if (artists.isNotEmpty()) {
+        if (filter == SearchFilter.ARTISTS) {
+            items(artists, key = { it.id }) { a ->
+                GroupRow(onlineId(a.id), a.name, "Audius", corner = 28, art = a.picture) {
+                    focus.clearFocus()
+                    vm.detail = Detail.Artist(a.name, a.id)
+                }
+            }
+            if (foundArtists == null) item { SkeletonRows() }
+            else if (artists.isEmpty()) item { NothingFound() }
+        }
+        if (filter == SearchFilter.PLAYLISTS) {
+            playlistRows(mine, playlists, vm) { focus.clearFocus() }
+            if (foundPlaylists == null) item { SkeletonRows() }
+            else if (mine.isEmpty() && playlists.isEmpty()) item { NothingFound() }
+        }
+        if (filter == SearchFilter.ALL && artists.isNotEmpty()) {
             item { SectionTitle(tr(R.string.artists)) }
             item {
                 LazyRow(
@@ -326,7 +359,7 @@ private fun Results(vm: MareaViewModel, term: String, phone: List<Track>, onMenu
                 }
             }
         }
-        if (famous.isNotEmpty()) {
+        if (showSongs && famous.isNotEmpty()) {
             item { SectionTitle(tr(R.string.famous)) }
             item {
                 Text(
@@ -342,22 +375,17 @@ private fun Results(vm: MareaViewModel, term: String, phone: List<Track>, onMenu
             }
             if (!allFamous && famous.size > 4) item { MoreButton { allFamous = true } }
         }
-        item { SectionTitle(tr(R.string.play_here)) }
+        if (showSongs) item { SectionTitle(tr(R.string.play_here)) }
         if (state is Load.Failed) item { Offline { attempt++ } }
-        if (state is Load.Ready && songs.isEmpty()) item {
-            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(tr(R.string.none_title), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text(tr(R.string.none_body), color = Mist)
-            }
-        }
-        itemsIndexed(songs, key = { _, t -> t.id }) { i, t ->
+        if (showSongs && state is Load.Ready && songs.isEmpty()) item { NothingFound() }
+        if (showSongs) itemsIndexed(songs, key = { _, t -> t.id }) { i, t ->
             TrackRow(t, vm.player.trackId == t.id, { onMenu(MenuTarget(t)) }) {
                 focus.clearFocus()
                 vm.play(songs, i)
             }
         }
-        if (state is Load.Loading || loadingMore) item { SkeletonRows(if (loadingMore) 2 else 6) }
-        if (state is Load.Ready && state.tracks.isNotEmpty() && !finished && !loadingMore) item {
+        if (showSongs && (state is Load.Loading || loadingMore)) item { SkeletonRows(if (loadingMore) 2 else 6) }
+        if (showSongs && state is Load.Ready && state.tracks.isNotEmpty() && !finished && !loadingMore) item {
             MoreButton {
                 loadingMore = true
                 scope.launch {
@@ -375,12 +403,43 @@ private fun Results(vm: MareaViewModel, term: String, phone: List<Track>, onMenu
                 }
             }
         }
+        if (filter == SearchFilter.ALL && (mine.isNotEmpty() || playlists.isNotEmpty())) {
+            item { SectionTitle(tr(R.string.playlists)) }
+            playlistRows(mine, playlists.take(6), vm) { focus.clearFocus() }
+        }
         if (state is Load.Ready) item {
             Text(tr(R.string.powered), Modifier.padding(horizontal = 20.dp, vertical = 12.dp), color = Mist, fontSize = 12.sp)
         }
     }
 
     opened?.let { FamousSheet(vm, it) { opened = null } }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.playlistRows(
+    mine: List<Playlist>, online: List<PlaylistCard>, vm: MareaViewModel, onOpen: () -> Unit
+) {
+    items(mine, key = { "mia" + it.id }) { p ->
+        val first = p.trackIds.firstNotNullOfOrNull { vm.byId[it] }?.asPlaying()
+        GroupRow(first?.seed ?: p.id, p.name, countTracks(p.trackIds.size), art = first?.art) {
+            onOpen()
+            vm.detail = Detail.OfPlaylist(p.id)
+        }
+    }
+    items(online, key = { "online" + it.id }) { p ->
+        val details = if (p.count > 0) p.author + " · " + countTracks(p.count) else p.author
+        GroupRow(onlineId(p.id), p.name, details, art = p.picture) {
+            onOpen()
+            vm.detail = Detail.OnlinePlaylist(p.id, p.name)
+        }
+    }
+}
+
+@Composable
+private fun NothingFound() {
+    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(tr(R.string.none_title), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(tr(R.string.none_body), color = Mist)
+    }
 }
 
 @Composable
@@ -540,11 +599,16 @@ fun DetailScreen(vm: MareaViewModel, detail: Detail, onMenu: (MenuTarget) -> Uni
     val tracks = vm.tracks.orEmpty()
     val playlist = (detail as? Detail.OfPlaylist)?.let { d -> data.playlists.find { it.id == d.id } }
     val artistId = (detail as? Detail.Artist)?.remoteId
-    val remote by produceState<Load?>(null, artistId) {
+    val remote by produceState<Load?>(null, detail) {
+        val source: (() -> List<Track>)? = when {
+            artistId != null -> { { Catalog.byArtist(artistId) } }
+            detail is Detail.OnlinePlaylist -> { { Catalog.ofPlaylist(detail.id) } }
+            else -> null
+        }
         value = null
-        if (artistId != null) {
+        if (source != null) {
             value = Load.Loading
-            value = vm.fetch { Catalog.byArtist(artistId) }
+            value = vm.fetch(source)
         }
     }
     val list = when (detail) {
@@ -552,11 +616,13 @@ fun DetailScreen(vm: MareaViewModel, detail: Detail, onMenu: (MenuTarget) -> Uni
         is Detail.Artist ->
             if (artistId == null) tracks.filter { it.artist == detail.name }
             else (remote as? Load.Ready)?.tracks.orEmpty()
+        is Detail.OnlinePlaylist -> (remote as? Load.Ready)?.tracks.orEmpty()
         is Detail.OfPlaylist -> playlist?.trackIds.orEmpty().mapNotNull { vm.byId[it] }
     }
     val title = when (detail) {
         is Detail.Album -> list.firstOrNull()?.album ?: tr(R.string.album)
         is Detail.Artist -> detail.name
+        is Detail.OnlinePlaylist -> detail.name
         is Detail.OfPlaylist -> playlist?.name ?: tr(R.string.playlist)
     }
 

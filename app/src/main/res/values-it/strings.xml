@@ -112,9 +112,14 @@
     <string name="link_why">Per vedere e comandare il brano nel player di Korda serve l\'accesso alle notifiche. Korda non legge le tue notifiche: usa solo i comandi della musica.</string>
     <string name="link_allow">Collega i comandi</string>
     <string name="link_blocked">Bloccato? Info app, menu ⋮, consenti impostazioni con limitazioni</string>
-    <string name="link_return">Quando il brano parte, torna in Korda</string>
     <string name="playing_on">In riproduzione su %1$s</string>
     <string name="famous_hint">Li suona la tua app musicale, li comandi da Korda.</string>
+    <string name="link_starting">Avvio con %1$s…</string>
+    <string name="link_failed">%1$s non risponde</string>
+    <string name="link_failed_body">Il brano non è partito in sottofondo. Puoi aprire %1$s: dopo qualche secondo Korda proverà a tornare in primo piano.</string>
+    <string name="link_open">Apri %1$s</string>
+    <string name="filter_all">Tutto</string>
+    <string name="filter_songs">Brani</string>
     <plurals name="tracks">
         <item quantity="one">%d brano</item>
         <item quantity="other">%d brani</item>

@@ -2,6 +2,9 @@
 
 ### What's new
 
+- New player: colors flow from the artwork, frosted controls, larger lyrics, smooth animations and a side-by-side landscape layout
+- Search filters: all, songs, artists or playlists
+- Popular songs now start in the background, without leaving Korda, when the other app allows it
 - Connected player: play popular songs with your Spotify, YouTube Music or Apple Music app and control them from Korda
 - Fixed: search results were cut off while the keyboard was open
 - Search now finds artists and popular songs

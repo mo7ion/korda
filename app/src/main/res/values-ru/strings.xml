@@ -112,9 +112,14 @@
     <string name="link_why">Чтобы видеть трек и управлять им в плеере Korda, нужен доступ к уведомлениям. Korda не читает ваши уведомления и использует только управление музыкой.</string>
     <string name="link_allow">Подключить управление</string>
     <string name="link_blocked">Заблокировано? О приложении, меню ⋮, разрешить ограниченные настройки</string>
-    <string name="link_return">Когда трек начнётся, вернитесь в Korda</string>
     <string name="playing_on">Воспроизводится в %1$s</string>
     <string name="famous_hint">Их играет ваше музыкальное приложение, а управляете вы из Korda.</string>
+    <string name="link_starting">Запуск через %1$s…</string>
+    <string name="link_failed">%1$s не отвечает</string>
+    <string name="link_failed_body">Трек не запустился в фоне. Можно открыть %1$s: через несколько секунд Korda попробует вернуться.</string>
+    <string name="link_open">Открыть %1$s</string>
+    <string name="filter_all">Все</string>
+    <string name="filter_songs">Треки</string>
     <plurals name="tracks">
         <item quantity="one">%d трек</item>
         <item quantity="few">%d трека</item>

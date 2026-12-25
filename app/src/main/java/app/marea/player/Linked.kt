@@ -17,10 +17,12 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
+import android.view.KeyEvent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationManagerCompat
+import kotlinx.coroutines.delay
 
 /**
  * Android concede i comandi musicali delle altre app solo a chi ha l'accesso alle notifiche.
@@ -147,36 +149,69 @@ object Linked {
     fun previous() { current?.transportControls?.skipToPrevious() }
     fun seek(ms: Long) { current?.transportControls?.seekTo(ms) }
 
-    /** True se il brano è stato chiesto senza uscire da Korda, false se si è aperta l'altra app. */
-    fun play(context: Context, app: LinkedApp, song: StoreSong): Boolean {
+    private fun session(app: LinkedApp) = controllers.find { it.packageName == app.pkg }
+
+    private fun MediaController.title() = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
+
+    private fun request(song: StoreSong) = Bundle().apply {
+        putString(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/audio")
+        putString(MediaStore.EXTRA_MEDIA_TITLE, song.title)
+        putString(MediaStore.EXTRA_MEDIA_ARTIST, song.artist)
+    }
+
+    private suspend fun waitFor(limitMs: Long, ready: () -> Boolean): Boolean {
+        val end = SystemClock.elapsedRealtime() + limitMs
+        while (SystemClock.elapsedRealtime() < end) {
+            if (ready()) return true
+            delay(200)
+        }
+        return ready()
+    }
+
+    /** Come il tasto play delle cuffie: avvia l'altra app in sottofondo, senza mostrarla. */
+    private fun wake(context: Context, app: LinkedApp) {
+        val button = Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(app.pkg)
+        val receiver = context.packageManager.queryBroadcastReceivers(button, 0).firstOrNull()?.activityInfo ?: return
+        button.component = ComponentName(receiver.packageName, receiver.name)
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            val event = Intent(button).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(action, KeyEvent.KEYCODE_MEDIA_PLAY))
+            runCatching { context.sendOrderedBroadcast(event, null) }
+        }
+    }
+
+    /** Chiede il brano restando in Korda. False se l'altra app non risponde o ignora la richiesta. */
+    suspend fun play(context: Context, app: LinkedApp, song: StoreSong): Boolean {
+        connect(context)
+        val woken = session(app) == null
+        if (woken) {
+            wake(context, app)
+            waitFor(5_000) { session(app) != null }
+        }
+        val c = session(app) ?: return false
+        val before = c.title()
+        val wanted = normalize(song.title.substringBefore(" (").substringBefore(" ["))
+        c.transportControls.playFromSearch(song.title + " " + song.artist, request(song))
+        // Alcune app gratuite scelgono un brano simile: vale anche quello, purché sia cambiato.
+        val started = waitFor(6_000) {
+            val now = session(app)
+            now != null && now.playing() && (wanted in normalize(now.title()) || now.title() != before)
+        }
+        if (!started && woken) c.transportControls.pause()
+        return started
+    }
+
+    /** Solo su richiesta: apre l'altra app sul brano e dopo poco prova a riportare avanti Korda. */
+    fun openAndReturn(context: Context, app: LinkedApp, song: StoreSong) {
         val query = song.title + " " + song.artist
-        val extras = Bundle().apply {
-            putString(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/audio")
-            putString(MediaStore.EXTRA_MEDIA_TITLE, song.title)
-            putString(MediaStore.EXTRA_MEDIA_ARTIST, song.artist)
-        }
-        val open = controllers.find { it.packageName == app.pkg }
-        val actions = open?.playbackState?.actions ?: 0L
-        if (open != null && actions and PlaybackState.ACTION_PLAY_FROM_SEARCH != 0L) {
-            open.transportControls.playFromSearch(query, extras)
-            return true
-        }
         val ask = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
-            .setPackage(app.pkg).putExtras(extras).putExtra(SearchManager.QUERY, query)
+            .setPackage(app.pkg).putExtras(request(song)).putExtra(SearchManager.QUERY, query)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        if (runCatching { context.startActivity(ask) }.isFailure) {
-            val words = Uri.encode(query)
-            val url = when (app.name) {
-                "Spotify" -> "https://open.spotify.com/search/$words"
-                "YouTube Music" -> "https://music.youtube.com/search?q=$words"
-                else -> song.link
-            }
-            val view = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (runCatching { context.startActivity(Intent(view).setPackage(app.pkg)) }.isFailure) {
-                runCatching { context.startActivity(view) }
-            }
-        }
-        return false
+        if (runCatching { context.startActivity(ask) }.isFailure) openApp(context, app)
+        handler.postDelayed({
+            val back = Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            runCatching { context.startActivity(back) }
+        }, 3_000)
     }
 
     fun openApp(context: Context, app: LinkedApp) {

@@ -112,9 +112,14 @@
     <string name="link_why">Pour afficher et commander le morceau dans le lecteur de Korda, l\'accès aux notifications est nécessaire. Korda ne lit pas vos notifications : elle n\'utilise que les commandes musicales.</string>
     <string name="link_allow">Connecter les commandes</string>
     <string name="link_blocked">Bloqué ? Infos de l\'appli, menu ⋮, autoriser les paramètres restreints</string>
-    <string name="link_return">Quand le morceau démarre, revenez dans Korda</string>
     <string name="playing_on">Lecture sur %1$s</string>
     <string name="famous_hint">Votre app musicale les joue, vous les commandez depuis Korda.</string>
+    <string name="link_starting">Démarrage avec %1$s…</string>
+    <string name="link_failed">%1$s ne répond pas</string>
+    <string name="link_failed_body">Le morceau n\'a pas démarré en arrière-plan. Vous pouvez ouvrir %1$s : après quelques secondes, Korda essaiera de revenir.</string>
+    <string name="link_open">Ouvrir %1$s</string>
+    <string name="filter_all">Tout</string>
+    <string name="filter_songs">Morceaux</string>
     <plurals name="tracks">
         <item quantity="one">%d morceau</item>
         <item quantity="other">%d morceaux</item>

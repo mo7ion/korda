@@ -31,8 +31,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 
-private fun LinkedTrack.seed() = title.hashCode().toLong()
-
 @Composable
 private fun linkedPosition(track: LinkedTrack): State<Long> = produceState(Linked.position(), track) {
     while (true) {
@@ -42,74 +40,31 @@ private fun linkedPosition(track: LinkedTrack): State<Long> = produceState(Linke
 }
 
 @Composable
-fun LinkedMiniPlayer(vm: MareaViewModel, track: LinkedTrack) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(12.dp))
-            .background(lerp(coverTint(track.seed()), Night, 0.62f))
-            .clickable(onClickLabel = tr(R.string.open_player)) { vm.playerOpen = true }.padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Cover(track.seed(), track.title, Modifier.size(44.dp), art = track.art)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-            Text(
-                track.artist + " · " + track.app.name, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, color = Mist, fontSize = 13.sp
-            )
-        }
-        IconAction(
-            if (track.isPlaying) R.drawable.ic_pause else R.drawable.ic_play,
-            if (track.isPlaying) tr(R.string.pause) else tr(R.string.play), size = 28
-        ) { Linked.toggle() }
-        IconAction(R.drawable.ic_next, tr(R.string.next_song)) { Linked.next() }
-    }
+fun LinkedMiniPlayer(vm: MareaViewModel, track: LinkedTrack, colors: ArtColors) {
+    MiniFrame(
+        track.asPlaying(), track.artist + " · " + track.app.name, track.isPlaying, null, colors,
+        { vm.playerOpen = true }, { Linked.toggle() }, { Linked.next() }
+    )
 }
 
 @Composable
-fun LinkedPlayerScreen(vm: MareaViewModel, track: LinkedTrack) {
+fun LinkedPlayerScreen(vm: MareaViewModel, track: LinkedTrack, colors: ArtColors) {
     val context = LocalContext.current
-    BackHandler { vm.playerOpen = false }
-    Box(
-        Modifier.fillMaxSize().background(lerp(coverTint(track.seed()), Night, 0.35f))
-            .pointerInput(Unit) { detectTapGestures { } }
-    ) {
-        AsyncImage(
-            model = track.art, contentDescription = null, contentScale = ContentScale.Crop,
-            alpha = if (Build.VERSION.SDK_INT >= 31) 0.55f else 0.12f,
-            modifier = Modifier.fillMaxSize().blur(70.dp)
-        )
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Night.copy(alpha = 0.35f), Night))))
-        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp)) {
-            IconAction(R.drawable.ic_down, tr(R.string.close_player), size = 30) { vm.playerOpen = false }
-            Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                Cover(
-                    track.seed(), track.title,
-                    Modifier.aspectRatio(1f).shadow(24.dp, RoundedCornerShape(12.dp)), corner = 12, art = track.art
-                )
-            }
-            Text(track.title, Modifier.basicMarquee(), maxLines = 1, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-            Text(track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Mist)
+    PlayerFrame(
+        track.asPlaying(), track.isPlaying, colors, Panel.NONE, { vm.playerOpen = false },
+        menu = { },
+        actions = { },
+        controls = {
             val position by linkedPosition(track)
-            SeekBar(track.title, position, track.durationMs) { Linked.seek(it) }
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconAction(R.drawable.ic_prev, tr(R.string.prev_song), size = 34) { Linked.previous() }
-                FilledIconButton(onClick = { Linked.toggle() }, Modifier.size(72.dp), shape = CircleShape) {
-                    Icon(
-                        painterResource(if (track.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
-                        if (track.isPlaying) tr(R.string.pause) else tr(R.string.play), Modifier.size(36.dp)
-                    )
-                }
-                IconAction(R.drawable.ic_next, tr(R.string.next_song), size = 34) { Linked.next() }
+            SeekBar(track.title, position, track.durationMs, colors) { Linked.seek(it) }
+            Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                MainControls(track.isPlaying, { Linked.previous() }, { Linked.toggle() }, { Linked.next() })
             }
             TextButton(onClick = { Linked.openApp(context, track.app) }, Modifier.align(Alignment.CenterHorizontally)) {
-                Text(tr(R.string.playing_on, track.app.name), color = Mist, fontSize = 13.sp)
+                Text(tr(R.string.playing_on, track.app.name), color = Foam.copy(alpha = 0.7f), fontSize = 13.sp)
             }
-            Spacer(Modifier.height(8.dp))
         }
-    }
+    ) { }
 }
 
 /** Scelta dell'app che suona i brani famosi e collegamento dei comandi. */

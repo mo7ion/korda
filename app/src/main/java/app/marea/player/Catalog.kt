@@ -13,6 +13,8 @@ sealed interface Load {
     data class Ready(val tracks: List<Track>) : Load
 }
 
+data class PlaylistCard(val id: String, val name: String, val author: String, val picture: String?, val count: Int)
+
 data class ArtistCard(val id: String, val name: String, val picture: String?)
 
 /** Brano di un catalogo commerciale: Korda non lo suona, lo apre in un'altra app. */
@@ -45,6 +47,21 @@ object Catalog {
             else ArtistCard(id, u.optString("name").trim(), u.optJSONObject("profile_picture")?.optString("480x480").https())
         }.distinctBy { it.id }
     }
+
+    fun playlists(query: String): List<PlaylistCard> {
+        val data = getJson("$HOST/playlists/search?query=${enc(query)}&limit=20&$APP").optJSONArray("data") ?: return emptyList()
+        return List(data.length()) { data.optJSONObject(it) }.mapNotNull { p ->
+            val id = p?.optString("id").orEmpty()
+            if (p == null || !safeId.matches(id)) null
+            else PlaylistCard(
+                id, p.optString("playlist_name").trim(), p.optJSONObject("user")?.optString("name").orEmpty().trim(),
+                p.optJSONObject("artwork")?.optString("480x480").https(), p.optInt("track_count")
+            )
+        }.distinctBy { it.id }
+    }
+
+    fun ofPlaylist(id: String): List<Track> =
+        if (safeId.matches(id)) fetch("/playlists/$id/tracks?limit=100") else emptyList()
 
     /** Ricerca ufficiale di Apple: solo titolo, copertina e collegamento allo store. */
     fun famous(query: String, country: String): List<StoreSong> {

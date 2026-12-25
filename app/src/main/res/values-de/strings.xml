@@ -112,9 +112,14 @@
     <string name="link_why">Um den Song im Player von Korda anzuzeigen und zu steuern, ist der Benachrichtigungszugriff nötig. Korda liest deine Benachrichtigungen nicht, sondern nutzt nur die Musiksteuerung.</string>
     <string name="link_allow">Steuerung verbinden</string>
     <string name="link_blocked">Blockiert? App-Info, Menü ⋮, eingeschränkte Einstellungen zulassen</string>
-    <string name="link_return">Wenn der Song startet, kehre zu Korda zurück</string>
     <string name="playing_on">Wiedergabe über %1$s</string>
     <string name="famous_hint">Deine Musik-App spielt sie, du steuerst sie in Korda.</string>
+    <string name="link_starting">Start mit %1$s…</string>
+    <string name="link_failed">%1$s antwortet nicht</string>
+    <string name="link_failed_body">Der Song ist nicht im Hintergrund gestartet. Du kannst %1$s öffnen: Nach einigen Sekunden versucht Korda zurückzukehren.</string>
+    <string name="link_open">%1$s öffnen</string>
+    <string name="filter_all">Alles</string>
+    <string name="filter_songs">Songs</string>
     <plurals name="tracks">
         <item quantity="one">%d Song</item>
         <item quantity="other">%d Songs</item>

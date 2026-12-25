@@ -17,6 +17,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
@@ -34,12 +35,15 @@ data class PlayerUi(
     val pausedAt: Long = 0L
 )
 
+enum class SearchFilter { ALL, SONGS, ARTISTS, PLAYLISTS }
+
 enum class Tab { NOW, SEARCH, COLLECTION }
 
 sealed interface Detail {
     data class Album(val id: Long) : Detail
     data class Artist(val name: String, val remoteId: String? = null) : Detail
     data class OfPlaylist(val id: Long) : Detail
+    data class OnlinePlaylist(val id: String, val name: String) : Detail
 }
 
 class MareaViewModel(app: Application) : AndroidViewModel(app) {
@@ -62,6 +66,7 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var genre by mutableStateOf<String?>(null)
     var shelf by mutableStateOf(0)
+    var filter by mutableStateOf(SearchFilter.ALL)
     var query by mutableStateOf("")
 
     private var controller: MediaController? = null
@@ -115,6 +120,14 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
     /** Il brano dell'altra app, quando è quello l'ultimo ascoltato. */
     val linked: LinkedTrack?
         get() = Linked.now?.takeIf { !player.isPlaying && (it.isPlaying || linkedLast) }
+    private var linkedJob: Job? = null
+
+    /** App che sta avviando un brano. */
+    var starting by mutableStateOf<String?>(null)
+        private set
+
+    /** Richiesta rimasta senza risposta: sarà l'utente a decidere se aprire l'altra app. */
+    var unanswered by mutableStateOf<Pair<LinkedApp, StoreSong>?>(null)
     private var linkedLast by mutableStateOf(false)
 
     /** Restituisce false se bisogna prima scegliere l'app o collegare i comandi. */
@@ -129,7 +142,16 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
     fun startFamous(target: LinkedApp, song: StoreSong) {
         controller?.pause()
         linkedLast = true
-        if (!Linked.play(getApplication<Application>(), target, song)) say(R.string.link_return)
+        linkedJob?.cancel()
+        linkedJob = viewModelScope.launch {
+            starting = target.name
+            val ok = try {
+                Linked.play(getApplication<Application>(), target, song)
+            } finally {
+                starting = null
+            }
+            if (!ok) unanswered = target to song
+        }
     }
 
     fun openWeb(url: String) {

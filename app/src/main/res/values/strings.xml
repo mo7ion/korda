@@ -112,9 +112,14 @@
     <string name="link_why">To show and control the song in Korda\'s player, it needs notification access. Korda doesn\'t read your notifications: it only uses the music controls.</string>
     <string name="link_allow">Connect controls</string>
     <string name="link_blocked">Blocked? App info, ⋮ menu, allow restricted settings</string>
-    <string name="link_return">When the song starts, come back to Korda</string>
     <string name="playing_on">Playing on %1$s</string>
     <string name="famous_hint">Your music app plays them, you control them from Korda.</string>
+    <string name="link_starting">Starting with %1$s…</string>
+    <string name="link_failed">%1$s isn\'t responding</string>
+    <string name="link_failed_body">The song didn\'t start in the background. You can open %1$s: after a few seconds, Korda will try to come back.</string>
+    <string name="link_open">Open %1$s</string>
+    <string name="filter_all">All</string>
+    <string name="filter_songs">Songs</string>
     <plurals name="tracks">
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>
