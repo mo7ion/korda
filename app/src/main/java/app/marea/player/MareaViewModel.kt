@@ -170,10 +170,27 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
     /** Restituisce false se bisogna prima scegliere l'app o collegare i comandi. */
     fun playFamous(song: StoreSong): Boolean {
         val app = getApplication<Application>()
-        val target = Linked.preferred(app) ?: return false
+        val target = Linked.preferred(app)
+        if (target == null) {
+            openInKorda(song, Linked.preferredSite(app))
+            return true
+        }
         if (!Linked.hasAccess(app)) return false
         startFamous(target, song)
         return true
+    }
+
+    var web by mutableStateOf<WebSong?>(null)
+    var webLarge by mutableStateOf(true)
+
+    /** Apre il brano nel sito scelto, dentro Korda, e ferma il resto. */
+    fun openInKorda(song: StoreSong, site: WebSite) {
+        controller?.pause()
+        Linked.pause()
+        Linked.prefer(getApplication<Application>(), site)
+        web = WebSong(song, site)
+        webLarge = true
+        playerOpen = false
     }
 
     fun startFamous(target: LinkedApp, song: StoreSong) {
@@ -182,6 +199,7 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
         startingSong = song
         controller?.pause()
         linkedLast = true
+        web = null
         linkedJob?.cancel()
         linkedJob = viewModelScope.launch {
             starting = target.name + ": " + song.title

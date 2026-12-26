@@ -93,6 +93,12 @@ fun FamousSheet(vm: MareaViewModel, song: StoreSong, onClose: () -> Unit) {
                 tr(R.string.listen_on, song.title), Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                 fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis
             )
+            WebSite.entries.forEach { site ->
+                MenuRow(R.drawable.ic_play, tr(R.string.listen_here, site.label), Amber) {
+                    vm.openInKorda(song, site)
+                    onClose()
+                }
+            }
             if (installed.isNotEmpty() && !access) {
                 Text(
                     tr(R.string.link_why), Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
@@ -112,10 +118,6 @@ fun FamousSheet(vm: MareaViewModel, song: StoreSong, onClose: () -> Unit) {
                     vm.startFamous(app, song)
                     onClose()
                 }
-            }
-            MenuRow(R.drawable.ic_open, "YouTube") {
-                vm.openWeb("https://www.youtube.com/results?search_query=" + android.net.Uri.encode(song.title + " " + song.artist))
-                onClose()
             }
             if (installed.none { it.name == "Apple Music" }) MenuRow(R.drawable.ic_open, "Apple Music") {
                 vm.openWeb(song.link)

@@ -27,7 +27,7 @@ data class InfoState(
 
 /** Testi da LRCLIB e autori da MusicBrainz. Restano solo in memoria: Korda non ne salva copie. */
 object SongInfo {
-    private const val AGENT = "Korda/3.2 (https://github.com/mo7ion/korda)"
+    private const val AGENT = "Korda/3.3 (https://github.com/mo7ion/korda)"
     private val lyricsCache = LinkedHashMap<String, List<LyricLine>>()
     private val creditsCache = LinkedHashMap<String, Credits>()
     private val oneAtATime = Mutex()

@@ -165,8 +165,12 @@ private fun MainShell(vm: MareaViewModel, access: PhoneAccess) {
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
+            val web = vm.web
+            if (web != null) WebDock(vm, web)
             if (!typing) {
-                if (linked != null) LinkedMiniPlayer(vm, linked, colors) else MiniPlayer(vm, colors)
+                if (web != null) Unit
+                else if (linked != null) LinkedMiniPlayer(vm, linked, colors)
+                else MiniPlayer(vm, colors)
                 BottomBar(vm)
             }
         }
@@ -198,13 +202,10 @@ private fun MainShell(vm: MareaViewModel, access: PhoneAccess) {
                 }) { Text(tr(R.string.link_open, app.name)) }
             },
             dismissButton = {
-                val other = remember(app) { Linked.alternative(context, app) }
-                if (other != null) TextButton(onClick = {
+                TextButton(onClick = {
                     vm.unanswered = null
-                    Linked.prefer(context, other)
-                    vm.startFamous(other, song)
-                }) { Text(tr(R.string.link_try, other.name)) }
-                else TextButton(onClick = { vm.unanswered = null }) { Text(tr(R.string.cancel)) }
+                    vm.openInKorda(song, WebSite.YOUTUBE)
+                }) { Text(tr(R.string.listen_here, WebSite.YOUTUBE.label)) }
             }
         )
     }

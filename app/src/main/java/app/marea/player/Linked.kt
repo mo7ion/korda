@@ -71,12 +71,22 @@ object Linked {
 
     private fun prefs(context: Context) = context.getSharedPreferences("korda", Context.MODE_PRIVATE)
 
+    /** Null: i brani famosi si ascoltano dentro Korda, che è la scelta iniziale. */
     fun preferred(context: Context): LinkedApp? {
-        val saved = prefs(context).getString("linkedApp", null)
+        val saved = prefs(context).getString("famousWith", null)
         return installed(context).find { it.pkg == saved }
     }
 
-    fun prefer(context: Context, app: LinkedApp) = prefs(context).edit().putString("linkedApp", app.pkg).apply()
+    fun prefer(context: Context, app: LinkedApp) = prefs(context).edit().putString("famousWith", app.pkg).apply()
+
+    fun preferredSite(context: Context): WebSite =
+        WebSite.entries.find { it.name == prefs(context).getString("famousWith", null) } ?: WebSite.YOUTUBE
+
+    fun prefer(context: Context, site: WebSite) = prefs(context).edit().putString("famousWith", site.name).apply()
+
+    fun pause() {
+        controllers.filter { it.playing() }.forEach { it.transportControls.pause() }
+    }
 
     /** Si può chiamare più volte: si collega appena il permesso c'è. */
     fun connect(context: Context) {
@@ -182,9 +192,6 @@ object Linked {
 
     /** App che in questa sessione hanno ignorato le richieste: inutile far aspettare ancora. */
     private val refused = mutableSetOf<String>()
-
-    fun alternative(context: Context, to: LinkedApp): LinkedApp? =
-        installed(context).find { it.pkg != to.pkg && it.pkg !in refused }
 
     /** Chiede il brano restando in Korda. False se l'altra app non risponde o ignora la richiesta. */
     suspend fun play(context: Context, app: LinkedApp, song: StoreSong): Boolean {
