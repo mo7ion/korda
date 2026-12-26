@@ -93,11 +93,10 @@ fun FamousSheet(vm: MareaViewModel, song: StoreSong, onClose: () -> Unit) {
                 tr(R.string.listen_on, song.title), Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                 fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis
             )
-            WebSite.entries.forEach { site ->
-                MenuRow(R.drawable.ic_play, tr(R.string.listen_here, site.label), Amber) {
-                    vm.openInKorda(song, site)
-                    onClose()
-                }
+            MenuRow(R.drawable.ic_play, tr(R.string.listen_in), Amber) {
+                Linked.preferKorda(context)
+                vm.playVideo(listOf(song), 0)
+                onClose()
             }
             if (installed.isNotEmpty() && !access) {
                 Text(
@@ -116,6 +115,12 @@ fun FamousSheet(vm: MareaViewModel, song: StoreSong, onClose: () -> Unit) {
                 MenuRow(R.drawable.ic_play, app.name) {
                     Linked.prefer(context, app)
                     vm.startFamous(app, song)
+                    onClose()
+                }
+            }
+            WebSite.entries.forEach { site ->
+                MenuRow(R.drawable.ic_search, tr(R.string.search_site, site.label)) {
+                    vm.openInKorda(song, site)
                     onClose()
                 }
             }

@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -95,7 +96,7 @@ private fun MareaRoot(onLanguage: (String) -> Unit, vm: MareaViewModel = viewMod
         MainShell(vm, access)
     } else {
         BackHandler(enabled = welcomed) { vm.infoOpen = false }
-        WelcomeScreen(onLanguage) {
+        WelcomeScreen(vm, welcomed, onLanguage) {
             Lang.setWelcomed(context)
             welcomed = true
             vm.infoOpen = false
@@ -138,8 +139,10 @@ private fun MainShell(vm: MareaViewModel, access: PhoneAccess) {
     }
 
     val linked = vm.linked
-    val colors = rememberArtColors(linked?.asPlaying() ?: vm.player.trackId?.let { vm.byId[it] }?.asPlaying())
-    Box(Modifier.fillMaxSize().background(Night)) {
+    val video = vm.video
+    val colors = rememberArtColors(video?.song?.asPlaying() ?: linked?.asPlaying() ?: vm.player.trackId?.let { vm.byId[it] }?.asPlaying())
+    BoxWithConstraints(Modifier.fillMaxSize().background(Night)) {
+        val full = maxHeight
         Box(
             Modifier.fillMaxWidth().height(340.dp)
                 .background(Brush.verticalGradient(listOf(colors.first.copy(alpha = 0.55f), Color.Transparent)))
@@ -166,9 +169,10 @@ private fun MainShell(vm: MareaViewModel, access: PhoneAccess) {
                 )
             }
             val web = vm.web
-            if (web != null) WebDock(vm, web)
-            if (!typing) {
-                if (web != null) Unit
+            if (video != null) VideoDock(vm, video, colors, full) else if (web != null) WebDock(vm, web)
+            val covered = video != null && (vm.videoLarge || LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp })
+            if (!typing && !covered) {
+                if (web != null || video != null) Unit
                 else if (linked != null) LinkedMiniPlayer(vm, linked, colors)
                 else MiniPlayer(vm, colors)
                 BottomBar(vm)
@@ -185,7 +189,9 @@ private fun MainShell(vm: MareaViewModel, access: PhoneAccess) {
         }
         SnackbarHost(
             snackbar,
-            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 150.dp)
+            // Il video non va mai coperto: con il video aperto gli avvisi stanno in alto.
+            if (video != null) Modifier.align(Alignment.TopCenter).statusBarsPadding()
+            else Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 150.dp)
         )
     }
 
@@ -204,8 +210,9 @@ private fun MainShell(vm: MareaViewModel, access: PhoneAccess) {
             dismissButton = {
                 TextButton(onClick = {
                     vm.unanswered = null
-                    vm.openInKorda(song, WebSite.YOUTUBE)
-                }) { Text(tr(R.string.listen_here, WebSite.YOUTUBE.label)) }
+                    Linked.preferKorda(context)
+                    vm.playVideo(listOf(song), 0)
+                }) { Text(tr(R.string.listen_in)) }
             }
         )
     }

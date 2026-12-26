@@ -89,7 +89,7 @@ fun NowScreen(vm: MareaViewModel, onMenu: (MenuTarget) -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     itemsIndexed(vm.hits) { i, s ->
-                        StoreCard(i + 1, s, { opened = s }) { if (!vm.playFamous(s)) opened = s }
+                        StoreCard(i + 1, s, { opened = s }) { if (!vm.playFamous(s, vm.hits)) opened = s }
                     }
                 }
             }
@@ -406,7 +406,7 @@ private fun Results(vm: MareaViewModel, term: String, phone: List<Track>, onMenu
             items(if (allFamous) famous else famous.take(4)) { s ->
                 StoreRow(s, onOptions = { opened = s }) {
                     focus.clearFocus()
-                    if (!vm.playFamous(s)) opened = s
+                    if (!vm.playFamous(s, famous)) opened = s
                 }
             }
             if (!allFamous && famous.size > 4) item { MoreButton { allFamous = true } }

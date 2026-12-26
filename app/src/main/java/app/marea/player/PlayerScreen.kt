@@ -199,7 +199,7 @@ private fun BigCover(playing: Playing, isPlaying: Boolean, colors: ArtColors) {
 }
 
 @Composable
-private fun TitleRow(
+fun TitleRow(
     playing: Playing, colors: ArtColors, credits: Credits, actions: @Composable RowScope.() -> Unit, small: Boolean = false
 ) {
     Row(

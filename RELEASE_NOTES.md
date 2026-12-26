@@ -2,7 +2,7 @@
 
 ### What's new
 
-- Popular songs open inside Korda, in the YouTube or SoundCloud website: no other app needed
+- Popular songs play with one tap in a real Korda player: official YouTube video, artwork colors, lyrics and queue
 - Synced lyrics and songwriter credits, shown automatically when available
 - Home: top hits in your country, better trending songs and all-time favorites
 - Faster connected player: no more long waits when another app ignores a request, and a quick way to try a different app

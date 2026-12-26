@@ -4,13 +4,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import java.io.IOException
 import java.net.URLEncoder
 import kotlin.math.abs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -27,7 +30,7 @@ data class InfoState(
 
 /** Testi da LRCLIB e autori da MusicBrainz. Restano solo in memoria: Korda non ne salva copie. */
 object SongInfo {
-    private const val AGENT = "Korda/3.3 (https://github.com/mo7ion/korda)"
+    const val AGENT = "Korda/3.4 (https://github.com/mo7ion/korda)"
     private val lyricsCache = LinkedHashMap<String, List<LyricLine>>()
     private val creditsCache = LinkedHashMap<String, Credits>()
     private val oneAtATime = Mutex()
@@ -101,6 +104,25 @@ object SongInfo {
         return creditsCache.keep(key, Credits())
     }
 
+    /** Video indicati da MusicBrainz per il brano. */
+    suspend fun videoIds(title: String, artist: String): List<String> {
+        val (who, what) = songNames(title, artist).lastOrNull() ?: return emptyList()
+        fun quote(s: String) = "\"" + s.replace("\\", " ").replace("\"", " ") + "\""
+        val recordings = ask("recording?query=${enc("recording:${quote(what)} AND artist:${quote(who)}")}&limit=8")
+            .optJSONArray("recordings").objects()
+            .filter { it.optInt("score") >= 90 && normalize(cleanTitle(it.optString("title"))) == normalize(what) }
+        for (r in recordings.take(3)) {
+            val ids = ask("recording/${r.getString("id")}?inc=url-rels").optJSONArray("relations").objects()
+                .mapNotNull { it.optJSONObject("url")?.optString("resource") }
+                .filter { "youtube.com/" in it || "youtu.be/" in it }
+                .mapNotNull { videoLink.find(it)?.groupValues?.get(1) }
+            if (ids.isNotEmpty()) return ids
+        }
+        return emptyList()
+    }
+
+    private val videoLink = Regex("(?:[?&]v=|youtu\\.be/)([A-Za-z0-9_-]{11})")
+
     private fun names(relations: List<JSONObject>, types: Set<String>) = relations
         .filter { it.optString("type") in types }
         .mapNotNull { it.optJSONObject("artist")?.optString("name")?.takeIf(String::isNotBlank) }.distinct()
@@ -112,7 +134,9 @@ object SongInfo {
 
 /** Testo e autori del brano in riproduzione; un file .lrc scelto dall'utente ha la precedenza. */
 @Composable
-fun rememberSongInfo(vm: MareaViewModel, playing: Playing, trackId: Long?, durationMs: Long): InfoState {
+fun rememberSongInfo(
+    vm: MareaViewModel, playing: Playing, trackId: Long?, durationMs: Long, awaitDuration: Boolean = false
+): InfoState {
     val duration by rememberUpdatedState(durationMs)
     val unknown = tr(R.string.no_artist)
     val state by produceState(InfoState(), playing.key, vm.lyricsVersion) {
@@ -128,6 +152,8 @@ fun rememberSongInfo(vm: MareaViewModel, playing: Playing, trackId: Long?, durat
             val credits = vm.credits(playing.title, playing.artist)
             value = value.copy(credits = credits)
         }
+        // La durata di un video si conosce solo quando parte, e serve per capire se il testo va a tempo.
+        if (awaitDuration) withTimeoutOrNull(20_000) { snapshotFlow { duration }.first { it > 0 } }
         if (own.isEmpty()) {
             val lines = vm.onlineLyrics(playing.title, playing.artist, duration)
             value = value.copy(loading = false, lines = lines, online = lines.isNotEmpty())

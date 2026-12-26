@@ -13,7 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,7 +58,7 @@ object Lang {
 
 /** Primo avvio, e poi "Lingua e informazioni" dalla Raccolta. */
 @Composable
-fun WelcomeScreen(onLanguage: (String) -> Unit, onStart: () -> Unit) {
+fun WelcomeScreen(vm: MareaViewModel, welcomed: Boolean, onLanguage: (String) -> Unit, onStart: () -> Unit) {
     val device = LocalConfiguration.current.locales[0].language
     val current = if (Lang.all.any { it.first == device }) device else "en"
     Column(Modifier.fillMaxSize().background(Night).safeDrawingPadding().padding(horizontal = 24.dp)) {
@@ -86,11 +86,20 @@ fun WelcomeScreen(onLanguage: (String) -> Unit, onStart: () -> Unit) {
                     )
                 }
             }
+            if (welcomed) {
+                var editKey by remember { mutableStateOf(false) }
+                TextButton(onClick = { editKey = true }) { Text(tr(R.string.key_title)) }
+                if (editKey) KeyDialog(vm) { editKey = false }
+            }
             Text(
                 "© 2026 Korda\n" + tr(R.string.credits),
                 Modifier.padding(vertical = 20.dp),
                 color = Mist, fontSize = 13.sp, lineHeight = 19.sp, textAlign = TextAlign.Center
             )
+            Row {
+                TextButton(onClick = { vm.openWeb("https://www.youtube.com/t/terms") }) { Text(tr(R.string.yt_terms), fontSize = 12.sp) }
+                TextButton(onClick = { vm.openWeb("https://policies.google.com/privacy") }) { Text(tr(R.string.google_privacy), fontSize = 12.sp) }
+            }
         }
         Button(onClick = onStart, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).height(54.dp)) {
             Text(tr(R.string.start), fontWeight = FontWeight.Bold)

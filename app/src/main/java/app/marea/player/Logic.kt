@@ -50,7 +50,7 @@ enum class Moment {
 private val marks = Regex("\\p{Mn}+")
 
 fun normalize(text: String): String =
-    marks.replace(Normalizer.normalize(text, Normalizer.Form.NFD), "").lowercase().trim()
+    marks.replace(Normalizer.normalize(text, Normalizer.Form.NFD), "").replace('’', '\'').lowercase().trim()
 
 /** Ogni parola cercata deve comparire in titolo, artista o album; prima i titoli che iniziano così. */
 fun searchTracks(tracks: List<Track>, query: String): List<Track> {
@@ -171,3 +171,24 @@ fun isSong(title: String, durationMs: Long): Boolean {
 /** Un brano per genere a turno, così nessuno stile occupa tutta la classifica. */
 fun <T> interleave(lists: List<List<T>>): List<T> =
     (0 until (lists.maxOfOrNull { it.size } ?: 0)).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
+
+private val versions = listOf(
+    "cover", "karaoke", "reaction", "sped up", "slowed", "reverb", "nightcore", "8d", "instrumental", "tutorial",
+    "remix", "live", "mashup", "1 hour", "loop", "bass boosted", "type beat", "lyrics"
+)
+
+/** Quanto un video corrisponde al brano: più basso è meglio, null se è un'altra cosa. */
+fun videoRank(videoTitle: String, channel: String, title: String, artist: String): Int? {
+    val found = normalize(videoTitle.replace("&#39;", "'").replace("&quot;", "\"").replace("&amp;", "&"))
+    val wanted = normalize(cleanTitle(title))
+    val who = normalize(songNames(title, artist).lastOrNull()?.first ?: return null)
+    if (wanted !in found) return null
+    val by = normalize(channel)
+    val official = who.replace(" ", "") in by.replace(" ", "")
+    if (!official && who !in found) return null
+    val full = normalize("$title $artist")
+    val altered = versions.any { Regex("\\b" + Regex.escape(it) + "\\b").let { r -> r.containsMatchIn(found) && !r.containsMatchIn(full) } }
+    // I canali "Topic" contengono l'audio dell'album: anche i testi a tempo coincidono.
+    val rank = (if (official) (if (by.endsWith("- topic")) 0 else 1) else 5) + if (altered) 10 else 0
+    return rank.takeIf { it < 15 }
+}

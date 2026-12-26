@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
@@ -19,6 +20,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
@@ -87,6 +89,13 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
                 controller = c
                 c.addListener(object : Player.Listener {
                     override fun onEvents(player: Player, events: Player.Events) = sync()
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        // Un brano di Korda è appena partito: il video lascia il posto.
+                        if (isPlaying) {
+                            closeVideo()
+                            web = null
+                        }
+                    }
                     override fun onPlayerError(error: PlaybackException) {
                         say(if (error.isNetwork()) R.string.no_net_body else R.string.bad_file)
                     }
@@ -168,11 +177,11 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
     private var linkedLast by mutableStateOf(false)
 
     /** Restituisce false se bisogna prima scegliere l'app o collegare i comandi. */
-    fun playFamous(song: StoreSong): Boolean {
+    fun playFamous(song: StoreSong, list: List<StoreSong>): Boolean {
         val app = getApplication<Application>()
         val target = Linked.preferred(app)
         if (target == null) {
-            openInKorda(song, Linked.preferredSite(app))
+            playVideo(list, list.indexOf(song).coerceAtLeast(0))
             return true
         }
         if (!Linked.hasAccess(app)) return false
@@ -183,14 +192,141 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
     var web by mutableStateOf<WebSong?>(null)
     var webLarge by mutableStateOf(true)
 
-    /** Apre il brano nel sito scelto, dentro Korda, e ferma il resto. */
+    /** Cerca il brano nel sito scelto, dentro Korda, e ferma il resto. */
     fun openInKorda(song: StoreSong, site: WebSite) {
         controller?.pause()
         Linked.pause()
-        Linked.prefer(getApplication<Application>(), site)
+        closeVideo()
         web = WebSong(song, site)
         webLarge = true
         playerOpen = false
+    }
+
+    // ---- Brani famosi nel player di Korda, con il video ufficiale di YouTube ----
+
+    var video by mutableStateOf<VideoSong?>(null)
+        private set
+    var videoIds by mutableStateOf<List<String>>(emptyList())
+        private set
+    var videoStatus by mutableStateOf(VideoStatus.LOADING)
+        private set
+    var videoLarge by mutableStateOf(true)
+    var videoPlaying by mutableStateOf(false)
+        private set
+    var videoDuration by mutableStateOf(0L)
+        private set
+    val videoPosition = mutableLongStateOf(0L)
+    val videoCommands = MutableSharedFlow<String>(extraBufferCapacity = 16)
+    private var videoJob: Job? = null
+
+    fun playVideo(list: List<StoreSong>, index: Int) {
+        if (index !in list.indices) return
+        controller?.pause()
+        Linked.pause()
+        linkedJob?.cancel()
+        web = null
+        playerOpen = false
+        if (video == null) videoLarge = true
+        videoCommands.tryEmit("act('stopVideo')")
+        video = VideoSong(list, index)
+        videoIds = emptyList()
+        videoStatus = VideoStatus.LOADING
+        videoPlaying = false
+        videoDuration = 0L
+        videoPosition.longValue = 0L
+        videoJob?.cancel()
+        videoJob = viewModelScope.launch {
+            try {
+                val ids = withContext(Dispatchers.IO) { Videos.find(getApplication<Application>(), list[index]) }
+                videoIds = ids
+                videoStatus = if (ids.isEmpty()) VideoStatus.MISSING else VideoStatus.READY
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: KeyRefused) {
+                videoStatus = VideoStatus.KEY_REFUSED
+            } catch (e: Exception) {
+                videoStatus = VideoStatus.OFFLINE
+            }
+        }
+    }
+
+    fun retryVideo() {
+        video?.let { playVideo(it.list, it.index) }
+    }
+
+    fun closeVideo() {
+        videoJob?.cancel()
+        video = null
+        videoIds = emptyList()
+        videoPlaying = false
+    }
+
+    fun toggleVideo() {
+        videoCommands.tryEmit(if (videoPlaying) "act('pauseVideo')" else "act('playVideo')")
+    }
+
+    fun seekVideo(ms: Long) {
+        videoPosition.longValue = ms
+        videoCommands.tryEmit("act('seekTo',${ms / 1000.0})")
+    }
+
+    fun nextVideo() {
+        video?.let { playVideo(it.list, it.index + 1) }
+    }
+
+    /** Come in ogni player: dopo i primi secondi torna all'inizio, altrimenti al brano prima. */
+    fun previousVideo() {
+        val v = video ?: return
+        if (videoPosition.longValue > 4_000 || v.index == 0) seekVideo(0L) else playVideo(v.list, v.index - 1)
+    }
+
+    /** Valori di YouTube: 0 finito, 1 in riproduzione, 2 in pausa, 3 in caricamento. */
+    fun onVideoState(value: Int) {
+        if (video == null || videoStatus != VideoStatus.READY) return
+        if (value == 1 || value == 2 || value == 0) videoPlaying = value == 1
+        if (value == 0) nextVideo()
+    }
+
+    fun onVideoTime(position: Long, duration: Long) {
+        if (video == null || videoStatus != VideoStatus.READY) return
+        videoPosition.longValue = position
+        if (videoPlaying && duration > 0) videoDuration = duration
+    }
+
+    fun onVideoFailed() {
+        val v = video ?: return
+        if (videoStatus != VideoStatus.READY) return
+        Videos.forget(getApplication<Application>(), v.song)
+        videoIds = emptyList()
+        videoPlaying = false
+        videoStatus = VideoStatus.MISSING
+    }
+
+    fun saveKey(key: String) {
+        val app = getApplication<Application>()
+        if (key.isBlank()) {
+            Videos.saveKey(app, "")
+            return
+        }
+        viewModelScope.launch {
+            val ok = try {
+                withContext(Dispatchers.IO) { Videos.works(key) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: KeyRefused) {
+                false
+            } catch (e: Exception) {
+                say(R.string.no_net_body)
+                return@launch
+            }
+            if (ok) {
+                Videos.saveKey(app, key)
+                say(R.string.key_ok)
+                if (video != null && videoStatus != VideoStatus.READY) retryVideo()
+            } else {
+                say(R.string.key_refused)
+            }
+        }
     }
 
     fun startFamous(target: LinkedApp, song: StoreSong) {
@@ -200,6 +336,7 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
         controller?.pause()
         linkedLast = true
         web = null
+        closeVideo()
         linkedJob?.cancel()
         linkedJob = viewModelScope.launch {
             starting = target.name + ": " + song.title

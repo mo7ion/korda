@@ -4,7 +4,7 @@
 
 ## Features
 
-- **Search and stream:** find songs by title or artist, or browse trending music by genre. Popular commercial songs also show up: play them inside Korda in the YouTube or SoundCloud website, or with your own Spotify, YouTube Music or Apple Music app. Streaming is powered by the public [Audius](https://audius.co) API.
+- **Search and stream:** find songs by title or artist, or browse trending music by genre. Popular commercial songs also show up: they play inside Korda with the official embedded YouTube player, or with your own Spotify, YouTube Music or Apple Music app. Streaming is powered by the public [Audius](https://audius.co) API.
 - **Chord of the moment:** a mix that changes with the time of day and learns from what you play.
 - **Your collection:** favorites, playlists and queue, for both online songs and files on your phone.
 - **Full player:** background playback, lock screen controls, shuffle, repeat and sleep timer.
@@ -33,7 +33,7 @@ Built with Kotlin, Jetpack Compose, Media3 and Coil.
 
 ## Privacy
 
-Favorites, playlists and listening history stay on your phone, and may be included in your Android backup if you have it enabled. Searches go to Audius and to the Apple iTunes Search API; the title and artist of the song shown in the player go to LRCLIB (lyrics) and MusicBrainz (credits); playback requests for online songs go to Audius. Opening a popular song loads the YouTube or SoundCloud website inside the app, with their own cookies, ads and policies.
+Favorites, playlists and listening history stay on your phone, and may be included in your Android backup if you have it enabled. Searches go to Audius and to the Apple iTunes Search API; the title and artist of the song shown in the player go to LRCLIB (lyrics) and MusicBrainz (credits); playback requests for online songs go to Audius. Popular songs use YouTube API Services: by playing them you agree to the [YouTube Terms of Service](https://www.youtube.com/t/terms), and the [Google Privacy Policy](https://policies.google.com/privacy) applies. To find the right video, Korda asks Wikidata and MusicBrainz, or YouTube itself if you add your own free API key, which is stored on your device and sent only to Google. Videos pause when you leave the app.
 
 Controlling another music app is optional and needs Android's notification access. Korda uses it only for media controls and does not read or store notifications. The limits of the other app, such as ads or skips, still apply.
 

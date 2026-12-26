@@ -79,10 +79,7 @@ object Linked {
 
     fun prefer(context: Context, app: LinkedApp) = prefs(context).edit().putString("famousWith", app.pkg).apply()
 
-    fun preferredSite(context: Context): WebSite =
-        WebSite.entries.find { it.name == prefs(context).getString("famousWith", null) } ?: WebSite.YOUTUBE
-
-    fun prefer(context: Context, site: WebSite) = prefs(context).edit().putString("famousWith", site.name).apply()
+    fun preferKorda(context: Context) = prefs(context).edit().remove("famousWith").apply()
 
     fun pause() {
         controllers.filter { it.playing() }.forEach { it.transportControls.pause() }
