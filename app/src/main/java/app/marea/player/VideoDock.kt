@@ -276,13 +276,14 @@ private fun VideoNotice(vm: MareaViewModel, song: StoreSong, onKey: () -> Unit) 
         CircularProgressIndicator(color = Foam)
         return
     }
+    val noKey = Videos.key(context).isEmpty()
     Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             tr(
                 when (vm.videoStatus) {
                     VideoStatus.OFFLINE -> R.string.no_net_body
                     VideoStatus.KEY_REFUSED -> R.string.key_refused
-                    else -> R.string.video_missing
+                    else -> if (noKey) R.string.key_needed else R.string.video_missing
                 }
             ),
             fontWeight = FontWeight.Bold, textAlign = TextAlign.Center
@@ -292,11 +293,17 @@ private fun VideoNotice(vm: MareaViewModel, song: StoreSong, onKey: () -> Unit) 
             GlassPill(tr(R.string.retry), true) { vm.retryVideo() }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (vm.videoStatus == VideoStatus.KEY_REFUSED || Videos.key(context).isEmpty()) {
+                if (vm.videoStatus == VideoStatus.KEY_REFUSED || noKey) {
                     GlassPill(tr(R.string.key_title), true, onKey)
                 }
-                GlassPill(tr(R.string.search_site, "YouTube"), false) { vm.openInKorda(song, WebSite.YOUTUBE) }
+                GlassPill(tr(R.string.retry), false) { vm.retryVideo() }
             }
+            TextButton(onClick = { vm.openInKorda(song, WebSite.YOUTUBE) }) {
+                Text(tr(R.string.search_site, "YouTube"), color = Foam.copy(alpha = 0.7f), fontSize = 13.sp)
+            }
+            if (vm.videoTrouble.isNotEmpty()) Text(
+                vm.videoTrouble, color = Foam.copy(alpha = 0.45f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

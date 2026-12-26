@@ -1,10 +1,13 @@
 package app.marea.player
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -29,36 +32,47 @@ object Videos {
         settings(context).edit().putString("youtubeKey", key.trim()).apply()
     }
 
-    /** Identificativi dal più adatto al meno adatto; lista vuota se non si trova nulla. */
-    suspend fun find(context: Context, song: StoreSong): List<String> {
+    /** [ids] dal più adatto al meno adatto; [trouble] elenca le fonti che non hanno risposto. */
+    data class Result(val ids: List<String>, val trouble: String = "")
+
+    fun online(context: Context): Boolean {
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        val network = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
+        return network.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    /** Una fonte in errore non ferma le altre. */
+    suspend fun find(context: Context, song: StoreSong): Result {
         val name = normalize(song.title) + "|" + normalize(song.artist)
-        cache(context).getString(name, null)?.split("|")?.let { (time, ids) ->
-            if (System.currentTimeMillis() - (time.toLongOrNull() ?: 0L) < MONTH) return ids.split(",")
+        val saved = cache(context).getString(name, null)?.split("|")
+        if (saved != null && saved.size == 2 && System.currentTimeMillis() - (saved[0].toLongOrNull() ?: 0L) < MONTH) {
+            return Result(saved[1].split(","))
         }
         val key = key(context)
+        val sources = buildList<Pair<String, suspend () -> List<String>>> {
+            if (key.isNotEmpty()) add("YouTube" to { search(key, song) })
+            add("Wikidata" to { wikidata(song) })
+            add("MusicBrainz" to { SongInfo.videoIds(song.title, song.artist) })
+        }
         var refused = false
-        var offline: IOException? = null
-        val sources = listOf<suspend () -> List<String>>(
-            { if (key.isEmpty()) emptyList() else search(key, song) },
-            { wikidata(song) },
-            { SongInfo.videoIds(song.title, song.artist) }
-        )
-        for (source in sources) {
+        val trouble = mutableListOf<String>()
+        for ((label, source) in sources) {
             try {
                 val ids = source().filter { validId.matches(it) }.distinct().take(4)
                 if (ids.isNotEmpty()) {
                     cache(context).edit().putString(name, "${System.currentTimeMillis()}|${ids.joinToString(",")}").apply()
-                    return ids
+                    return Result(ids)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: KeyRefused) {
                 refused = true
-            } catch (e: IOException) {
-                offline = e
+            } catch (e: Exception) {
+                trouble += label + ": " + (e.message?.takeIf { it.startsWith("HTTP") } ?: e.javaClass.simpleName)
             }
         }
         if (refused) throw KeyRefused()
-        offline?.let { throw it }
-        return emptyList()
+        return Result(emptyList(), trouble.joinToString(" · "))
     }
 
     fun forget(context: Context, song: StoreSong) {

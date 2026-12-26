@@ -30,7 +30,7 @@ data class InfoState(
 
 /** Testi da LRCLIB e autori da MusicBrainz. Restano solo in memoria: Korda non ne salva copie. */
 object SongInfo {
-    const val AGENT = "Korda/3.4 (https://github.com/mo7ion/korda)"
+    const val AGENT = "Korda/3.5 (https://github.com/mo7ion/korda)"
     private val lyricsCache = LinkedHashMap<String, List<LyricLine>>()
     private val creditsCache = LinkedHashMap<String, Credits>()
     private val oneAtATime = Mutex()
@@ -79,8 +79,16 @@ object SongInfo {
     private suspend fun ask(path: String): JSONObject = oneAtATime.withLock {
         delay((1_100 - (System.currentTimeMillis() - lastRequest)).coerceIn(0, 1_100))
         lastRequest = System.currentTimeMillis()
-        val text = Catalog.getText("https://musicbrainz.org/ws/2/$path&fmt=json", AGENT) ?: throw IOException("404")
-        JSONObject(text)
+        val address = "https://musicbrainz.org/ws/2/$path&fmt=json"
+        val text = try {
+            Catalog.getText(address, AGENT)
+        } catch (e: IOException) {
+            // Quando è affollato risponde con un errore momentaneo: un secondo tentativo spesso basta.
+            delay(1_600)
+            lastRequest = System.currentTimeMillis()
+            Catalog.getText(address, AGENT)
+        }
+        JSONObject(text ?: "{}")
     }
 
     suspend fun credits(title: String, artist: String): Credits {

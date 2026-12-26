@@ -210,6 +210,8 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var videoStatus by mutableStateOf(VideoStatus.LOADING)
         private set
+    var videoTrouble by mutableStateOf("")
+        private set
     var videoLarge by mutableStateOf(true)
     var videoPlaying by mutableStateOf(false)
         private set
@@ -231,21 +233,28 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
         video = VideoSong(list, index)
         videoIds = emptyList()
         videoStatus = VideoStatus.LOADING
+        videoTrouble = ""
         videoPlaying = false
         videoDuration = 0L
         videoPosition.longValue = 0L
         videoJob?.cancel()
         videoJob = viewModelScope.launch {
             try {
-                val ids = withContext(Dispatchers.IO) { Videos.find(getApplication<Application>(), list[index]) }
-                videoIds = ids
-                videoStatus = if (ids.isEmpty()) VideoStatus.MISSING else VideoStatus.READY
+                val found = withContext(Dispatchers.IO) { Videos.find(getApplication<Application>(), list[index]) }
+                videoIds = found.ids
+                videoTrouble = found.trouble
+                videoStatus = when {
+                    found.ids.isNotEmpty() -> VideoStatus.READY
+                    !Videos.online(getApplication<Application>()) -> VideoStatus.OFFLINE
+                    else -> VideoStatus.MISSING
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: KeyRefused) {
                 videoStatus = VideoStatus.KEY_REFUSED
             } catch (e: Exception) {
-                videoStatus = VideoStatus.OFFLINE
+                videoTrouble = e.javaClass.simpleName
+                videoStatus = VideoStatus.MISSING
             }
         }
     }

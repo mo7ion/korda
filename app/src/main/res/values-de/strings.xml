@@ -141,6 +141,7 @@
     <string name="key_refused">Google akzeptiert den Schlüssel nicht oder das Tageslimit ist erreicht</string>
     <string name="yt_terms">YouTube-Bedingungen</string>
     <string name="google_privacy">Google-Datenschutz</string>
+    <string name="key_needed">Zum Abspielen hier brauchst du den kostenlosen YouTube-Schlüssel</string>
     <plurals name="tracks">
         <item quantity="one">%d Song</item>
         <item quantity="other">%d Songs</item>

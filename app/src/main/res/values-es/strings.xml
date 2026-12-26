@@ -141,6 +141,7 @@
     <string name="key_refused">Google no acepta la clave o se agotó el límite de hoy</string>
     <string name="yt_terms">Términos de YouTube</string>
     <string name="google_privacy">Privacidad de Google</string>
+    <string name="key_needed">Para escucharla aquí hace falta la clave gratuita de YouTube</string>
     <plurals name="tracks">
         <item quantity="one">%d canción</item>
         <item quantity="other">%d canciones</item>

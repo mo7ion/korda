@@ -141,6 +141,7 @@
     <string name="key_refused">Google refused the key, or today\'s limit is used up</string>
     <string name="yt_terms">YouTube Terms</string>
     <string name="google_privacy">Google Privacy</string>
+    <string name="key_needed">To play it here you need the free YouTube key</string>
     <plurals name="tracks">
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>

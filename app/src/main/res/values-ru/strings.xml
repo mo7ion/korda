@@ -141,6 +141,7 @@
     <string name="key_refused">Google не принял ключ, или дневной лимит исчерпан</string>
     <string name="yt_terms">Условия YouTube</string>
     <string name="google_privacy">Конфиденциальность Google</string>
+    <string name="key_needed">Чтобы слушать здесь, нужен бесплатный ключ YouTube</string>
     <plurals name="tracks">
         <item quantity="one">%d трек</item>
         <item quantity="few">%d трека</item>
