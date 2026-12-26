@@ -127,3 +127,47 @@ fun formatTime(ms: Long): String {
     val sec = (s % 60).toString().padStart(2, '0')
     return if (h > 0) "$h:${m.toString().padStart(2, '0')}:$sec" else "$m:$sec"
 }
+
+private val extras = Regex(
+    "\\s*[(\\[](feat|ft|with|prod|official|lyric|audio|video|visuali[sz]er|explicit|clean|remaster)[^)\\]]*[)\\]]", RegexOption.IGNORE_CASE
+)
+private val editions = Regex(
+    "\\s+-\\s+([0-9]{4} )?(remaster|live|radio edit|single version|album version|bonus|mono|stereo|feat|from ).*$", RegexOption.IGNORE_CASE
+)
+
+fun cleanTitle(title: String): String =
+    title.replace(extras, "").replace(editions, "").trim().ifEmpty { title.trim() }
+
+/** Alcune app aggiungono altro dopo l'artista ("Nome • Consigliato"). */
+fun cleanArtist(artist: String): String = artist.substringBefore(" • ").trim()
+
+/** Possibili coppie artista e titolo: chi carica un brano spesso scrive "Artista - Titolo". */
+fun songNames(title: String, artist: String): List<Pair<String, String>> {
+    val name = cleanTitle(title)
+    val who = cleanArtist(artist)
+    val first = who.split(", ", " & ", " feat. ", " ft. ").first().trim()
+    val inside = name.split(" - ", limit = 2).map { it.trim() }
+    val split = if (inside.size == 2 && inside.all { it.isNotEmpty() }) listOf(inside[0] to inside[1]) else emptyList()
+    return (split + listOf(who to name, first to name)).filter { it.first.isNotEmpty() && it.second.isNotEmpty() }.distinct()
+}
+
+fun sameSong(title: String, artist: String, wantedTitle: String, wantedArtist: String): Boolean {
+    val a = normalize(artist)
+    val b = normalize(wantedArtist)
+    return normalize(cleanTitle(title)) == normalize(wantedTitle) && a.isNotEmpty() && (a in b || b in a)
+}
+
+private val notSongs = Regex(
+    "\\b(mix|mixtape|megamix|dj set|live set|podcast|showcase|episode|radio show|type beat|sample pack|preview|snippet)\\b|\\bvol\\.? ?[0-9]",
+    RegexOption.IGNORE_CASE
+)
+
+/** Fuori dalle classifiche set, podcast, anteprime e basi. "Original Mix" e simili sono brani veri. */
+fun isSong(title: String, durationMs: Long): Boolean {
+    val plain = title.replace(Regex("(original|extended|club|radio) mix", RegexOption.IGNORE_CASE), "")
+    return durationMs in 90_000..420_000 && !notSongs.containsMatchIn(plain)
+}
+
+/** Un brano per genere a turno, così nessuno stile occupa tutta la classifica. */
+fun <T> interleave(lists: List<List<T>>): List<T> =
+    (0 until (lists.maxOfOrNull { it.size } ?: 0)).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }

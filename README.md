@@ -8,7 +8,8 @@
 - **Chord of the moment:** a mix that changes with the time of day and learns from what you play.
 - **Your collection:** favorites, playlists and queue, for both online songs and files on your phone.
 - **Full player:** background playback, lock screen controls, shuffle, repeat and sleep timer.
-- **Lyrics:** import an `.lrc` file and follow the song line by line.
+- **Lyrics and credits:** synced lyrics appear when available, with the songwriters. You can also import your own `.lrc` file.
+- **Charts:** the most played songs in your country, plus trending and all-time favorites from Audius.
 - **Seven languages:** English, Italian, Spanish, French, German, Portuguese and Russian.
 
 ## Install
@@ -32,7 +33,7 @@ Built with Kotlin, Jetpack Compose, Media3 and Coil.
 
 ## Privacy
 
-Favorites, playlists and listening history stay on your phone, and may be included in your Android backup if you have it enabled. Searches go to Audius and to the Apple iTunes Search API; playback requests for online songs go to Audius.
+Favorites, playlists and listening history stay on your phone, and may be included in your Android backup if you have it enabled. Searches go to Audius and to the Apple iTunes Search API; the title and artist of the song shown in the player go to LRCLIB (lyrics) and MusicBrainz (credits); playback requests for online songs go to Audius.
 
 Controlling another music app is optional and needs Android's notification access. Korda uses it only for media controls and does not read or store notifications. The limits of the other app, such as ads or skips, still apply.
 

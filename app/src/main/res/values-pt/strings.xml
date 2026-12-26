@@ -90,7 +90,6 @@
     <string name="sleep_title">Parar a música em</string>
     <string name="sleep_cancel">Cancelar o timer</string>
     <string name="welcome_body">O Korda também pode tocar os ficheiros de áudio do telefone. Só precisa de permissão para os ler.</string>
-    <string name="trending">Em alta agora</string>
     <string name="on_phone">No telefone</string>
     <string name="no_net_title">Catálogo indisponível</string>
     <string name="no_net_body">Verifique a ligação e tente novamente.</string>
@@ -120,6 +119,13 @@
     <string name="link_open">Abrir %1$s</string>
     <string name="filter_all">Tudo</string>
     <string name="filter_songs">Músicas</string>
+    <string name="link_try">Tentar com %1$s</string>
+    <string name="trending">Em alta no Korda</string>
+    <string name="hits">Êxitos do momento</string>
+    <string name="all_time">Os mais amados de sempre</string>
+    <string name="written_by">Escrita por %1$s</string>
+    <string name="produced_by">Produzida por %1$s</string>
+    <string name="sources">Fontes: %1$s</string>
     <plurals name="tracks">
         <item quantity="one">%d música</item>
         <item quantity="other">%d músicas</item>

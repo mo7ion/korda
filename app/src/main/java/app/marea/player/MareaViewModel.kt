@@ -16,6 +16,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -64,6 +65,10 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
     var playerOpen by mutableStateOf(false)
     var trending by mutableStateOf<Load>(Load.Loading)
         private set
+    var hits by mutableStateOf<List<StoreSong>>(emptyList())
+        private set
+    var allTime by mutableStateOf<List<Track>>(emptyList())
+        private set
     var genre by mutableStateOf<String?>(null)
     var shelf by mutableStateOf(0)
     var filter by mutableStateOf(SearchFilter.ALL)
@@ -104,7 +109,38 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadTrending() {
         trending = Load.Loading
-        viewModelScope.launch { trending = fetch { Catalog.trending(null) } }
+        viewModelScope.launch { trending = fetch { Catalog.picks() } }
+        viewModelScope.launch { hits = optional { Catalog.hits(chartCountry()) } }
+        viewModelScope.launch { allTime = optional { Catalog.allTime() } }
+    }
+
+    private fun chartCountry(): String {
+        val locale = getApplication<Application>().resources.configuration.locales[0]
+        return locale.country.ifEmpty { mapOf("it" to "IT", "es" to "ES", "fr" to "FR", "de" to "DE", "pt" to "BR")[locale.language] ?: "US" }
+    }
+
+    suspend fun onlineLyrics(title: String, artist: String, durationMs: Long): List<LyricLine> =
+        optional { SongInfo.lyrics(title, artist, durationMs) }
+
+    suspend fun credits(title: String, artist: String): Credits = withContext(Dispatchers.IO) {
+        try {
+            SongInfo.credits(title, artist)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Credits()
+        }
+    }
+
+    private val settings = app.getSharedPreferences("korda", Application.MODE_PRIVATE)
+
+    /** Se mostrare il testo quando c'è: la scelta vale anche per i brani successivi. */
+    var lyricsOn by mutableStateOf(settings.getBoolean("lyricsOn", true))
+        private set
+
+    fun showLyrics(on: Boolean) {
+        lyricsOn = on
+        settings.edit().putBoolean("lyricsOn", on).apply()
     }
 
     /** Conserva la scheda dei brani online, per ritrovarli in coda, preferiti e playlist. */
@@ -121,6 +157,7 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
     val linked: LinkedTrack?
         get() = Linked.now?.takeIf { !player.isPlaying && (it.isPlaying || linkedLast) }
     private var linkedJob: Job? = null
+    private var startingSong: StoreSong? = null
 
     /** App che sta avviando un brano. */
     var starting by mutableStateOf<String?>(null)
@@ -140,11 +177,14 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun startFamous(target: LinkedApp, song: StoreSong) {
+        // Toccare di nuovo lo stesso brano non deve far ripartire l'attesa.
+        if (linkedJob?.isActive == true && startingSong == song) return
+        startingSong = song
         controller?.pause()
         linkedLast = true
         linkedJob?.cancel()
         linkedJob = viewModelScope.launch {
-            starting = target.name
+            starting = target.name + ": " + song.title
             val ok = try {
                 Linked.play(getApplication<Application>(), target, song)
             } finally {

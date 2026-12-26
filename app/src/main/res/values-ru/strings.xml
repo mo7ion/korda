@@ -90,7 +90,6 @@
     <string name="sleep_title">Остановить музыку через</string>
     <string name="sleep_cancel">Отменить таймер</string>
     <string name="welcome_body">Korda может воспроизводить и аудиофайлы с телефона. Нужно только разрешение на доступ к ним.</string>
-    <string name="trending">Сейчас в тренде</string>
     <string name="on_phone">На телефоне</string>
     <string name="no_net_title">Каталог недоступен</string>
     <string name="no_net_body">Проверьте подключение и попробуйте снова.</string>
@@ -120,6 +119,13 @@
     <string name="link_open">Открыть %1$s</string>
     <string name="filter_all">Все</string>
     <string name="filter_songs">Треки</string>
+    <string name="link_try">Попробовать %1$s</string>
+    <string name="trending">В тренде в Korda</string>
+    <string name="hits">Хиты сейчас</string>
+    <string name="all_time">Любимые за всё время</string>
+    <string name="written_by">Авторы: %1$s</string>
+    <string name="produced_by">Продюсеры: %1$s</string>
+    <string name="sources">Источники: %1$s</string>
     <plurals name="tracks">
         <item quantity="one">%d трек</item>
         <item quantity="few">%d трека</item>

@@ -71,14 +71,43 @@ object Catalog {
         return List(data.length()) { data.optJSONObject(it) }.mapNotNull { o ->
             val link = o?.optString("trackViewUrl").https()
             if (o == null || link == null) null
-            else StoreSong(o.optString("trackName"), o.optString("artistName"), o.optString("artworkUrl100").https(), link)
+            else StoreSong(o.optString("trackName"), o.optString("artistName"), o.optString("artworkUrl100").https().large(), link)
         }.distinctBy { normalize(it.title) + "|" + normalize(it.artist) }
     }
 
     private fun String?.https(): String? = this?.takeIf { it.startsWith("https://") }
 
-    fun trending(genre: String?): List<Track> =
-        fetch("/tracks/trending?limit=40" + if (genre == null) "" else "&genre=${enc(genre)}")
+    fun trending(genre: String?): List<Track> = ranking(genre, "week").ifEmpty { ranking(genre, "month") }
+
+    private fun ranking(genre: String?, time: String): List<Track> =
+        fetch("/tracks/trending?limit=100&time=$time" + if (genre == null) "" else "&genre=${enc(genre)}")
+            .filter { isSong(it.title, it.durationMs) }
+
+    /** Per la Home: i brani del mese nei generi più ascoltati. */
+    fun picks(): List<Track> {
+        val lists = listOf("Hip-Hop/Rap", "R&B/Soul", "Pop", "Electronic").map { g -> runCatching { ranking(g, "month") } }
+        if (lists.all { it.isFailure }) throw IOException("catalogo non raggiungibile")
+        return interleave(lists.map { it.getOrDefault(emptyList()).take(12) }).distinctBy { it.id }
+    }
+
+    fun allTime(): List<Track> = ranking(null, "allTime").take(20)
+
+    /** Classifica ufficiale di Apple Music per Paese: titoli e copertine, senza audio. */
+    fun hits(country: String): List<StoreSong> {
+        fun load(c: String): List<StoreSong> {
+            val feed = getJson("https://rss.marketingtools.apple.com/api/v2/${c.lowercase()}/music/most-played/50/songs.json")
+            val list = feed.optJSONObject("feed")?.optJSONArray("results") ?: return emptyList()
+            return List(list.length()) { list.optJSONObject(it) }.mapNotNull { o ->
+                val link = o?.optString("url").https()
+                if (o == null || link == null) null
+                else StoreSong(o.optString("name"), o.optString("artistName"), o.optString("artworkUrl100").https().large(), link)
+            }
+        }
+        val local = if (Regex("[A-Za-z]{2}").matches(country)) runCatching { load(country) }.getOrDefault(emptyList()) else emptyList()
+        return local.ifEmpty { load("us") }
+    }
+
+    private fun String?.large(): String? = this?.replace("/100x100bb", "/400x400bb")
 
     fun byArtist(id: String): List<Track> =
         if (safeId.matches(id)) fetch("/users/$id/tracks?limit=50") else emptyList()
@@ -92,14 +121,21 @@ object Catalog {
         return List(data.length()) { data.optJSONObject(it) }.mapNotNull { it?.toTrack() }.distinctBy { it.id }
     }
 
-    private fun getJson(address: String): JSONObject {
+    private fun getJson(address: String): JSONObject = JSONObject(getText(address) ?: throw IOException("HTTP 404"))
+
+    /** Null se la pagina non esiste (404); errore negli altri casi. */
+    fun getText(address: String, agent: String? = null): String? {
         val connection = URL(address).openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 10_000
             connection.readTimeout = 15_000
             connection.setRequestProperty("Accept", "application/json")
-            if (connection.responseCode != 200) throw IOException("HTTP ${connection.responseCode}")
-            return JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            if (agent != null) connection.setRequestProperty("User-Agent", agent)
+            return when (val code = connection.responseCode) {
+                200 -> connection.inputStream.bufferedReader().use { it.readText() }
+                404 -> null
+                else -> throw IOException("HTTP $code")
+            }
         } finally {
             connection.disconnect()
         }

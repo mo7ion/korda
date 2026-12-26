@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
@@ -118,7 +119,7 @@ enum class Panel { NONE, LYRICS, QUEUE }
  */
 @Composable
 fun PlayerFrame(
-    playing: Playing, isPlaying: Boolean, colors: ArtColors, panel: Panel, onClose: () -> Unit,
+    playing: Playing, isPlaying: Boolean, colors: ArtColors, panel: Panel, credits: Credits, onClose: () -> Unit,
     menu: @Composable () -> Unit,
     actions: @Composable RowScope.() -> Unit,
     controls: @Composable ColumnScope.() -> Unit,
@@ -151,7 +152,7 @@ fun PlayerFrame(
                         Box(Modifier.weight(1f).fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
                             BigCover(playing, isPlaying, colors)
                         }
-                        TitleRow(playing, colors, actions)
+                        TitleRow(playing, colors, credits, actions)
                         controls()
                     }
                     if (panel != Panel.NONE) Box(Modifier.weight(1f).fillMaxHeight().padding(bottom = 12.dp)) { panelContent(panel) }
@@ -170,7 +171,7 @@ fun PlayerFrame(
                         Box(Modifier.fillMaxSize().padding(vertical = 8.dp)) { panelContent(shown) }
                     }
                 }
-                TitleRow(playing, colors, actions, small = panel != Panel.NONE)
+                TitleRow(playing, colors, credits, actions, small = panel != Panel.NONE)
                 controls()
             }
         }
@@ -198,7 +199,9 @@ private fun BigCover(playing: Playing, isPlaying: Boolean, colors: ArtColors) {
 }
 
 @Composable
-private fun TitleRow(playing: Playing, colors: ArtColors, actions: @Composable RowScope.() -> Unit, small: Boolean = false) {
+private fun TitleRow(
+    playing: Playing, colors: ArtColors, credits: Credits, actions: @Composable RowScope.() -> Unit, small: Boolean = false
+) {
     Row(
         Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -213,6 +216,12 @@ private fun TitleRow(playing: Playing, colors: ArtColors, actions: @Composable R
                 playing.artist, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = colors.accent, fontSize = if (small) 14.sp else 17.sp
             )
+            AnimatedVisibility(credits.writers.isNotEmpty()) {
+                Text(
+                    tr(R.string.written_by, credits.writers.joinToString(", ")), Modifier.basicMarquee(),
+                    maxLines = 1, color = Foam.copy(alpha = 0.65f), fontSize = 12.sp
+                )
+            }
         }
         actions()
     }
@@ -224,11 +233,18 @@ fun PlayerScreen(vm: MareaViewModel, colors: ArtColors, onMenu: (MenuTarget) -> 
     val track = ui.trackId?.let { vm.byId[it] } ?: return
     val data by Store.data.collectAsStateWithLifecycle()
     val sleep by SleepTimer.minutes.collectAsStateWithLifecycle()
-    var panel by remember { mutableStateOf(Panel.NONE) }
+    val info = rememberSongInfo(vm, track.asPlaying(), track.id, ui.durationMs)
+    var queue by remember { mutableStateOf(false) }
+    var asked by remember(track.id) { mutableStateOf(false) }
+    val panel = when {
+        queue -> Panel.QUEUE
+        vm.lyricsOn && (info.lines.isNotEmpty() || asked) -> Panel.LYRICS
+        else -> Panel.NONE
+    }
     var showSleep by remember { mutableStateOf(false) }
 
     PlayerFrame(
-        track.asPlaying(), ui.isPlaying, colors, panel, { vm.playerOpen = false },
+        track.asPlaying(), ui.isPlaying, colors, panel, info.credits, { vm.playerOpen = false },
         menu = { GlassButton(R.drawable.ic_more, tr(R.string.options), 44.dp, 22.dp) { onMenu(MenuTarget(track)) } },
         actions = {
             val favorite = track.id in data.favorites
@@ -262,17 +278,26 @@ fun PlayerScreen(vm: MareaViewModel, colors: ArtColors, onMenu: (MenuTarget) -> 
                 ) { vm.cycleRepeat() }
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                fun show(p: Panel) {
-                    panel = if (panel == p) Panel.NONE else p
+                PanelButton(R.drawable.ic_lyrics, tr(R.string.lyrics), panel == Panel.LYRICS, colors) {
+                    val open = panel != Panel.LYRICS
+                    queue = false
+                    asked = open
+                    vm.showLyrics(open)
                 }
-                PanelButton(R.drawable.ic_lyrics, tr(R.string.lyrics), panel == Panel.LYRICS, colors) { show(Panel.LYRICS) }
                 PanelButton(
                     R.drawable.ic_moon, sleep?.let { tr(R.string.min_short, it) } ?: tr(R.string.timer), sleep != null, colors
                 ) { showSleep = true }
-                PanelButton(R.drawable.ic_queue, tr(R.string.queue), panel == Panel.QUEUE, colors) { show(Panel.QUEUE) }
+                PanelButton(R.drawable.ic_queue, tr(R.string.queue), panel == Panel.QUEUE, colors) { queue = !queue }
             }
         }
-    ) { shown -> if (shown == Panel.LYRICS) LyricsPanel(vm, track, colors) else QueuePanel(vm) }
+    ) { shown ->
+        if (shown == Panel.LYRICS) {
+            val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) vm.importLyrics(track.id, uri)
+            }
+            LyricsPanel(info, rememberPosition(vm), colors, { vm.seek(it) }) { picker.launch(arrayOf("*/*")) }
+        } else QueuePanel(vm)
+    }
 
     if (showSleep) SleepSheet(sleep != null) { showSleep = false }
 }
@@ -290,7 +315,7 @@ fun MainControls(isPlaying: Boolean, onPrevious: () -> Unit, onToggle: () -> Uni
 }
 
 @Composable
-private fun PanelButton(icon: Int, label: String, active: Boolean, colors: ArtColors, onClick: () -> Unit) {
+fun PanelButton(icon: Int, label: String, active: Boolean, colors: ArtColors, onClick: () -> Unit) {
     val color by animateColorAsState(if (active) colors.accent else Foam.copy(alpha = 0.75f), tween(220), label = "pannello")
     TextButton(onClick = onClick) {
         Icon(androidx.compose.ui.res.painterResource(icon), null, Modifier.size(19.dp), tint = color)
@@ -349,31 +374,29 @@ private fun Modifier.fadingEdges(): Modifier = this
         )
     }
 
+/** Testo a tempo, seguito da autori e fonti. [onPick] manca quando il brano arriva da un'altra app. */
 @Composable
-private fun LyricsPanel(vm: MareaViewModel, track: Track, colors: ArtColors) {
-    val lines by produceState<List<LyricLine>?>(null, track.id, vm.lyricsVersion) {
-        value = null
-        value = vm.lyrics(track.id)
-    }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.importLyrics(track.id, uri)
-    }
-    val list = lines ?: return
+fun LyricsPanel(info: InfoState, position: State<Long>, colors: ArtColors, onSeek: (Long) -> Unit, onPick: (() -> Unit)?) {
+    val list = info.lines
     if (list.isEmpty()) {
         Column(
             Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(tr(R.string.lyrics_none), fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(16.dp))
-            Box(
-                Modifier.glass(CircleShape, 0.16f).clickable { picker.launch(arrayOf("*/*")) }
-                    .padding(horizontal = 22.dp, vertical = 13.dp)
-            ) { Text(tr(R.string.lyrics_pick), fontWeight = FontWeight.Bold) }
+            if (info.loading) {
+                CircularProgressIndicator(color = colors.accent)
+            } else {
+                Text(tr(R.string.lyrics_none), fontWeight = FontWeight.Bold)
+                if (onPick != null) {
+                    Spacer(Modifier.height(16.dp))
+                    Box(
+                        Modifier.glass(CircleShape, 0.16f).clickable(onClick = onPick).padding(horizontal = 22.dp, vertical = 13.dp)
+                    ) { Text(tr(R.string.lyrics_pick), fontWeight = FontWeight.Bold) }
+                }
+            }
         }
         return
     }
-    val position by rememberPosition(vm)
-    val active = activeLine(list, position)
+    val active by remember(list) { derivedStateOf { activeLine(list, position.value) } }
     val scroll = rememberLazyListState()
     LaunchedEffect(active) {
         if (active >= 0) scroll.animateScrollToItem((active - 1).coerceAtLeast(0))
@@ -391,7 +414,7 @@ private fun LyricsPanel(vm: MareaViewModel, track: Track, colors: ArtColors) {
             Text(
                 line.text.ifEmpty { "♪" },
                 Modifier.fillMaxWidth()
-                    .clickable(enabled = time != null) { if (time != null) vm.seek(time) }
+                    .clickable(enabled = time != null) { if (time != null) onSeek(time) }
                     .padding(vertical = 11.dp)
                     .graphicsLayer {
                         scaleX = scale
@@ -402,7 +425,20 @@ private fun LyricsPanel(vm: MareaViewModel, track: Track, colors: ArtColors) {
             )
         }
         item {
-            TextButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text(tr(R.string.lyrics_change), color = Foam.copy(alpha = 0.7f)) }
+            Column(Modifier.padding(top = 28.dp)) {
+                val soft = Foam.copy(alpha = 0.7f)
+                if (info.credits.writers.isNotEmpty()) {
+                    Text(tr(R.string.written_by, info.credits.writers.joinToString(", ")), color = soft, fontSize = 14.sp, lineHeight = 20.sp)
+                }
+                if (info.credits.producers.isNotEmpty()) {
+                    Text(tr(R.string.produced_by, info.credits.producers.joinToString(", ")), color = soft, fontSize = 14.sp, lineHeight = 20.sp)
+                }
+                val sources = listOfNotNull("LRCLIB".takeIf { info.online }, "MusicBrainz".takeIf { !info.credits.isEmpty })
+                if (sources.isNotEmpty()) {
+                    Text(tr(R.string.sources, sources.joinToString(", ")), Modifier.padding(top = 8.dp), color = Foam.copy(alpha = 0.5f), fontSize = 12.sp)
+                }
+                if (onPick != null) TextButton(onClick = onPick) { Text(tr(R.string.lyrics_change), color = soft) }
+            }
         }
     }
 }

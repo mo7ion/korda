@@ -90,7 +90,6 @@
     <string name="sleep_title">Musik stoppen in</string>
     <string name="sleep_cancel">Timer abbrechen</string>
     <string name="welcome_body">Korda kann auch die Audiodateien auf deinem Handy abspielen. Dafür braucht die App nur Zugriff.</string>
-    <string name="trending">Gerade angesagt</string>
     <string name="on_phone">Auf dem Handy</string>
     <string name="no_net_title">Katalog nicht erreichbar</string>
     <string name="no_net_body">Prüfe die Verbindung und versuche es erneut.</string>
@@ -120,6 +119,13 @@
     <string name="link_open">%1$s öffnen</string>
     <string name="filter_all">Alles</string>
     <string name="filter_songs">Songs</string>
+    <string name="link_try">Mit %1$s versuchen</string>
+    <string name="trending">Angesagt in Korda</string>
+    <string name="hits">Aktuelle Hits</string>
+    <string name="all_time">Die beliebtesten aller Zeiten</string>
+    <string name="written_by">Geschrieben von %1$s</string>
+    <string name="produced_by">Produziert von %1$s</string>
+    <string name="sources">Quellen: %1$s</string>
     <plurals name="tracks">
         <item quantity="one">%d Song</item>
         <item quantity="other">%d Songs</item>

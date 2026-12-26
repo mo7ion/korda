@@ -90,7 +90,6 @@
     <string name="sleep_title">Stop music in</string>
     <string name="sleep_cancel">Cancel timer</string>
     <string name="welcome_body">Korda can also play the audio files on your phone. It only needs permission to read them.</string>
-    <string name="trending">Trending now</string>
     <string name="on_phone">On this phone</string>
     <string name="no_net_title">Can\'t reach the catalog</string>
     <string name="no_net_body">Check your connection and try again.</string>
@@ -120,6 +119,13 @@
     <string name="link_open">Open %1$s</string>
     <string name="filter_all">All</string>
     <string name="filter_songs">Songs</string>
+    <string name="link_try">Try %1$s</string>
+    <string name="trending">Trending in Korda</string>
+    <string name="hits">Top hits right now</string>
+    <string name="all_time">All-time favorites</string>
+    <string name="written_by">Written by %1$s</string>
+    <string name="produced_by">Produced by %1$s</string>
+    <string name="sources">Sources: %1$s</string>
     <plurals name="tracks">
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>

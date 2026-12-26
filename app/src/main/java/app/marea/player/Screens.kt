@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
@@ -63,6 +64,7 @@ fun NowScreen(vm: MareaViewModel, onMenu: (MenuTarget) -> Unit) {
         data.stats.entries.filter { it.value.count >= 3 }.sortedByDescending { it.value.count }
             .mapNotNull { vm.byId[it.key] }.take(12)
     }
+    var opened by remember { mutableStateOf<StoreSong?>(null) }
     val trending = (vm.trending as? Load.Ready)?.tracks.orEmpty()
     val pool = remember(tracks, trending, data.stats) {
         (trending + tracks + data.stats.keys.mapNotNull { vm.byId[it] }).distinctBy { it.id }
@@ -79,11 +81,45 @@ fun NowScreen(vm: MareaViewModel, onMenu: (MenuTarget) -> Unit) {
             ChordCard(moment, pool.size) { vm.playAll(tideMix(pool, data.stats, moment), shuffle = false) }
         }
         shelf(R.string.sec_recent, recent, vm, onMenu)
-        shelf(R.string.sec_loved, loved, vm, onMenu)
+        if (vm.hits.isNotEmpty()) {
+            item { SectionTitle(tr(R.string.hits)) }
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    itemsIndexed(vm.hits) { i, s ->
+                        StoreCard(i + 1, s, { opened = s }) { if (!vm.playFamous(s)) opened = s }
+                    }
+                }
+            }
+        }
         shelf(R.string.trending, trending.take(12), vm, onMenu)
+        shelf(R.string.sec_loved, loved, vm, onMenu)
+        shelf(R.string.all_time, vm.allTime, vm, onMenu)
         section(R.string.more_songs, trending.drop(12), vm, onMenu)
         if (vm.trending is Load.Loading) item { SkeletonRows() }
         if (vm.trending is Load.Failed) item { Offline { vm.loadTrending() } }
+    }
+    opened?.let { FamousSheet(vm, it) { opened = null } }
+}
+
+/** Posizione in classifica, copertina e titolo: il brano lo suona l'app musicale collegata. */
+@Composable
+private fun StoreCard(rank: Int, song: StoreSong, onOptions: () -> Unit, onClick: () -> Unit) {
+    Column(
+        Modifier.width(148.dp).clip(RoundedCornerShape(10.dp))
+            .combinedClickable(onLongClick = onOptions, onClick = onClick).padding(bottom = 8.dp)
+    ) {
+        Cover(song.title.hashCode().toLong(), song.title, Modifier.size(148.dp), corner = 10, art = song.artworkUrl)
+        Text(
+            "$rank. ${song.title}", Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp), maxLines = 1,
+            overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium
+        )
+        Text(
+            song.artist, Modifier.padding(horizontal = 4.dp), maxLines = 1,
+            overflow = TextOverflow.Ellipsis, color = Mist, fontSize = 13.sp
+        )
     }
 }
 

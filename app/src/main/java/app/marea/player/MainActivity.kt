@@ -36,6 +36,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -160,7 +161,8 @@ private fun MainShell(vm: MareaViewModel, access: PhoneAccess) {
             vm.starting?.let {
                 Text(
                     tr(R.string.link_starting, it), Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    color = Amber, fontSize = 13.sp, textAlign = TextAlign.Center
+                    color = Amber, fontSize = 13.sp, textAlign = TextAlign.Center,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
             if (!typing) {
@@ -195,7 +197,15 @@ private fun MainShell(vm: MareaViewModel, access: PhoneAccess) {
                     Linked.openAndReturn(context.applicationContext, app, song)
                 }) { Text(tr(R.string.link_open, app.name)) }
             },
-            dismissButton = { TextButton(onClick = { vm.unanswered = null }) { Text(tr(R.string.cancel)) } }
+            dismissButton = {
+                val other = remember(app) { Linked.alternative(context, app) }
+                if (other != null) TextButton(onClick = {
+                    vm.unanswered = null
+                    Linked.prefer(context, other)
+                    vm.startFamous(other, song)
+                }) { Text(tr(R.string.link_try, other.name)) }
+                else TextButton(onClick = { vm.unanswered = null }) { Text(tr(R.string.cancel)) }
+            }
         )
     }
 

@@ -50,8 +50,11 @@ fun LinkedMiniPlayer(vm: MareaViewModel, track: LinkedTrack, colors: ArtColors) 
 @Composable
 fun LinkedPlayerScreen(vm: MareaViewModel, track: LinkedTrack, colors: ArtColors) {
     val context = LocalContext.current
+    val info = rememberSongInfo(vm, track.asPlaying(), null, track.durationMs)
+    var asked by remember(track.title, track.artist) { mutableStateOf(false) }
+    val panel = if (vm.lyricsOn && (info.lines.isNotEmpty() || asked)) Panel.LYRICS else Panel.NONE
     PlayerFrame(
-        track.asPlaying(), track.isPlaying, colors, Panel.NONE, { vm.playerOpen = false },
+        track.asPlaying(), track.isPlaying, colors, panel, info.credits, { vm.playerOpen = false },
         menu = { },
         actions = { },
         controls = {
@@ -60,11 +63,21 @@ fun LinkedPlayerScreen(vm: MareaViewModel, track: LinkedTrack, colors: ArtColors
             Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
                 MainControls(track.isPlaying, { Linked.previous() }, { Linked.toggle() }, { Linked.next() })
             }
-            TextButton(onClick = { Linked.openApp(context, track.app) }, Modifier.align(Alignment.CenterHorizontally)) {
-                Text(tr(R.string.playing_on, track.app.name), color = Foam.copy(alpha = 0.7f), fontSize = 13.sp)
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
+            ) {
+                PanelButton(R.drawable.ic_lyrics, tr(R.string.lyrics), panel == Panel.LYRICS, colors) {
+                    val open = panel != Panel.LYRICS
+                    asked = open
+                    vm.showLyrics(open)
+                }
+                TextButton(onClick = { Linked.openApp(context, track.app) }) {
+                    Text(tr(R.string.playing_on, track.app.name), color = Foam.copy(alpha = 0.7f), fontSize = 13.sp)
+                }
             }
         }
-    ) { }
+    ) { LyricsPanel(info, linkedPosition(track), colors, { Linked.seek(it) }, null) }
 }
 
 /** Scelta dell'app che suona i brani famosi e collegamento dei comandi. */

@@ -119,8 +119,9 @@ object Linked {
         now = if (c == null || m == null || app == null || title.isNullOrBlank()) null else LinkedTrack(
             app = app,
             title = title,
-            artist = m.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(),
-            art = art(m),
+            artist = cleanArtist(m.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty()),
+            // La copertina può arrivare dopo il titolo: nel frattempo resta quella che c'era.
+            art = art(m) ?: now?.takeIf { it.app == app && it.title == title }?.art,
             isPlaying = c.playing(),
             durationMs = m.getLong(MediaMetadata.METADATA_KEY_DURATION).coerceAtLeast(0L)
         )
@@ -179,29 +180,44 @@ object Linked {
         }
     }
 
+    /** App che in questa sessione hanno ignorato le richieste: inutile far aspettare ancora. */
+    private val refused = mutableSetOf<String>()
+
+    fun alternative(context: Context, to: LinkedApp): LinkedApp? =
+        installed(context).find { it.pkg != to.pkg && it.pkg !in refused }
+
     /** Chiede il brano restando in Korda. False se l'altra app non risponde o ignora la richiesta. */
     suspend fun play(context: Context, app: LinkedApp, song: StoreSong): Boolean {
+        if (app.pkg in refused) return false
         connect(context)
         val woken = session(app) == null
         if (woken) {
             wake(context, app)
-            waitFor(5_000) { session(app) != null }
+            waitFor(3_500) { session(app) != null }
         }
-        val c = session(app) ?: return false
+        val c = session(app)
+        if (c == null) {
+            refused += app.pkg
+            return false
+        }
         val before = c.title()
         val wanted = normalize(song.title.substringBefore(" (").substringBefore(" ["))
         c.transportControls.playFromSearch(song.title + " " + song.artist, request(song))
         // Alcune app gratuite scelgono un brano simile: vale anche quello, purché sia cambiato.
-        val started = waitFor(6_000) {
+        val started = waitFor(2_500) {
             val now = session(app)
             now != null && now.playing() && (wanted in normalize(now.title()) || now.title() != before)
         }
-        if (!started && woken) c.transportControls.pause()
+        if (!started) {
+            refused += app.pkg
+            if (woken) c.transportControls.pause()
+        }
         return started
     }
 
     /** Solo su richiesta: apre l'altra app sul brano e dopo poco prova a riportare avanti Korda. */
     fun openAndReturn(context: Context, app: LinkedApp, song: StoreSong) {
+        refused -= app.pkg // appena aperta potrebbe accettare le richieste successive
         val query = song.title + " " + song.artist
         val ask = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
             .setPackage(app.pkg).putExtras(request(song)).putExtra(SearchManager.QUERY, query)
