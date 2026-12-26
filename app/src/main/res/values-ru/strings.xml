@@ -142,6 +142,15 @@
     <string name="yt_terms">Условия YouTube</string>
     <string name="google_privacy">Конфиденциальность Google</string>
     <string name="key_needed">Чтобы слушать здесь, нужен бесплатный ключ YouTube</string>
+    <string name="history">История</string>
+    <string name="history_empty">История пуста</string>
+    <string name="history_empty_body">Прослушанные треки появляются здесь и сохраняются после закрытия приложения.</string>
+    <string name="history_clear">Очистить историю</string>
+    <string name="history_clear_body">Подборки тоже начнутся заново. Избранное и плейлисты останутся.</string>
+    <string name="today">Сегодня</string>
+    <string name="yesterday">Вчера</string>
+    <string name="recent_searches">Недавние запросы</string>
+    <string name="search_remove">Убрать «%1$s» из запросов</string>
     <plurals name="tracks">
         <item quantity="one">%d трек</item>
         <item quantity="few">%d трека</item>

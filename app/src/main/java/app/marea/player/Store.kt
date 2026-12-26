@@ -10,6 +10,11 @@ import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** Un ascolto: di un brano di Korda ([trackId]) oppure di un brano famoso ([famous]). */
+data class Played(val at: Long, val trackId: Long? = null, val famous: StoreSong? = null) {
+    val key: String get() = trackId?.toString() ?: ("web" + famous?.title + "|" + famous?.artist)
+}
+
 data class UserData(
     val favorites: List<Long> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
@@ -18,7 +23,10 @@ data class UserData(
     val queueIndex: Int = 0,
     val queuePosition: Long = 0L,
     /** Schede dei brani online ascoltati o salvati. */
-    val online: Map<Long, Track> = emptyMap()
+    val online: Map<Long, Track> = emptyMap(),
+    /** Dal più recente. */
+    val history: List<Played> = emptyList(),
+    val searches: List<String> = emptyList()
 )
 
 /** Preferiti, playlist e ascolti, salvati solo sul telefono. Da usare sul thread principale. */
@@ -34,7 +42,7 @@ object Store {
         file = f
         state.value = runCatching { decode(String(f.readFully(), Charsets.UTF_8)) }.getOrDefault(UserData())
             .let { d ->
-                val used = (d.favorites + d.playlists.flatMap { it.trackIds } + d.stats.keys + d.queue).toSet()
+                val used = (d.favorites + d.playlists.flatMap { it.trackIds } + d.stats.keys + d.queue + d.history.mapNotNull { it.trackId }).toSet()
                 d.copy(online = d.online.filterKeys { it in used })
             }
     }
@@ -90,8 +98,30 @@ object Store {
         val moment = Moment.of(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)).ordinal
         val old = d.stats[id] ?: PlayStat(0, 0L, List(Moment.entries.size) { 0 })
         val byMoment = old.byMoment.mapIndexed { i, n -> if (i == moment) n + 1 else n }
-        d.copy(stats = d.stats + (id to PlayStat(old.count + 1, System.currentTimeMillis(), byMoment)))
+        val now = System.currentTimeMillis()
+        d.copy(
+            stats = d.stats + (id to PlayStat(old.count + 1, now, byMoment)),
+            history = d.history.add(Played(now, trackId = id))
+        )
     }
+
+    fun recordFamous(song: StoreSong) = update { d ->
+        d.copy(history = d.history.add(Played(System.currentTimeMillis(), famous = song)))
+    }
+
+    private fun List<Played>.add(item: Played) = toTop(item, 300) { a, b -> a.key == b.key }
+
+    /** Cancella anche i conteggi da cui nascono i mix. Preferiti e playlist restano. */
+    fun clearHistory() = update { it.copy(history = emptyList(), stats = emptyMap()) }
+
+    fun saveSearch(text: String) {
+        val term = text.trim().take(80)
+        if (term.isNotEmpty()) update { d ->
+            d.copy(searches = d.searches.toTop(term, 12) { a, b -> normalize(a) == normalize(b) })
+        }
+    }
+
+    fun removeSearch(text: String) = update { it.copy(searches = it.searches - text) }
 
     fun saveQueue(ids: List<Long>, index: Int, position: Long) = update {
         it.copy(queue = ids, queueIndex = index, queuePosition = position)
@@ -117,7 +147,18 @@ object Store {
                     .put("art", it.artworkUrl).put("link", it.link)
             )
         }
+        val history = JSONArray()
+        d.history.forEach { h ->
+            val entry = JSONObject().put("at", h.at)
+            if (h.trackId != null) entry.put("id", h.trackId)
+            h.famous?.let {
+                entry.put("title", it.title).put("artist", it.artist).put("art", it.artworkUrl).put("link", it.link)
+            }
+            history.put(entry)
+        }
         return JSONObject()
+            .put("history", history)
+            .put("searches", JSONArray(d.searches))
             .put("online", online)
             .put("favorites", JSONArray(d.favorites))
             .put("playlists", playlists)
@@ -151,7 +192,21 @@ object Store {
                     onlineId(remote), it.optString("title"), it.optString("artist"), "", 0L, it.optLong("ms"), 0, 0L,
                     remote, it.text("artistId"), it.text("art"), it.text("link")
                 )
-            }.associateBy { it.id }
+            }.associateBy { it.id },
+            history = if (o.has("history")) {
+                o.optJSONArray("history").objects().map { h ->
+                    if (h.has("id")) Played(h.optLong("at"), trackId = h.getLong("id"))
+                    else Played(
+                        h.optLong("at"),
+                        famous = StoreSong(h.optString("title"), h.optString("artist"), h.text("art"), h.optString("link"))
+                    )
+                }
+            } else {
+                // Prima versione con la cronologia: si parte dagli ascolti già registrati.
+                o.optJSONArray("stats").objects().map { Played(it.optLong("last"), trackId = it.getLong("id")) }
+                    .sortedByDescending { it.at }.take(300)
+            },
+            searches = o.optJSONArray("searches").let { a -> if (a == null) emptyList() else List(a.length()) { a.getString(it) } }
         )
     }
 

@@ -1,12 +1,14 @@
 package app.marea.player
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
@@ -26,7 +28,19 @@ object Videos {
     private fun cache(context: Context) = context.getSharedPreferences("videos", Context.MODE_PRIVATE)
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
+    /** Chiave inserita dall'utente. */
     fun key(context: Context): String = settings(context).getString("youtubeKey", null).orEmpty()
+
+    /** Chiave da usare: quella dell'utente, altrimenti quella predefinita dell'APK ufficiale. */
+    fun activeKey(context: Context): String = key(context).ifEmpty { BuildConfig.YOUTUBE_KEY }
+
+    /** Impronta della firma: permette a Google di accettare la chiave predefinita solo da Korda. */
+    @Suppress("DEPRECATION")
+    private fun fingerprint(context: Context): String = runCatching {
+        val info = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+        val signature = info.signatures?.firstOrNull() ?: return@runCatching ""
+        MessageDigest.getInstance("SHA-1").digest(signature.toByteArray()).joinToString("") { "%02X".format(it) }
+    }.getOrDefault("")
 
     fun saveKey(context: Context, key: String) {
         settings(context).edit().putString("youtubeKey", key.trim()).apply()
@@ -48,9 +62,9 @@ object Videos {
         if (saved != null && saved.size == 2 && System.currentTimeMillis() - (saved[0].toLongOrNull() ?: 0L) < MONTH) {
             return Result(saved[1].split(","))
         }
-        val key = key(context)
+        val key = activeKey(context)
         val sources = buildList<Pair<String, suspend () -> List<String>>> {
-            if (key.isNotEmpty()) add("YouTube" to { search(key, song) })
+            if (key.isNotEmpty()) add("YouTube" to { search(context, key, song) })
             add("Wikidata" to { wikidata(song) })
             add("MusicBrainz" to { SongInfo.videoIds(song.title, song.artist) })
         }
@@ -80,12 +94,14 @@ object Videos {
     }
 
     /** La chiave viaggia in un'intestazione, così non finisce negli indirizzi. */
-    private fun google(path: String, key: String): JSONObject {
+    private fun google(context: Context, path: String, key: String): JSONObject {
         val connection = URL("https://www.googleapis.com/youtube/v3/$path").openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = 10_000
             connection.readTimeout = 15_000
             connection.setRequestProperty("X-Goog-Api-Key", key)
+            connection.setRequestProperty("X-Android-Package", context.packageName)
+            connection.setRequestProperty("X-Android-Cert", fingerprint(context))
             return when (val code = connection.responseCode) {
                 200 -> JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
                 400, 401, 403, 429 -> throw KeyRefused()
@@ -96,12 +112,12 @@ object Videos {
         }
     }
 
-    fun works(key: String): Boolean = google("i18nRegions?part=id", key.trim()).has("items")
+    fun works(context: Context, key: String): Boolean = google(context, "i18nRegions?part=id", key.trim()).has("items")
 
-    private fun search(key: String, song: StoreSong): List<String> {
+    private fun search(context: Context, key: String, song: StoreSong): List<String> {
         val words = enc(song.artist + " " + cleanTitle(song.title))
         val items = google(
-            "search?part=snippet&type=video&videoCategoryId=10&videoEmbeddable=true&maxResults=10&q=$words", key
+            context, "search?part=snippet&type=video&videoCategoryId=10&videoEmbeddable=true&maxResults=10&q=$words", key
         ).optJSONArray("items").objects()
         return items.mapNotNull { item ->
             val snippet = item.optJSONObject("snippet") ?: return@mapNotNull null

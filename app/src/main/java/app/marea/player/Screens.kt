@@ -37,6 +37,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Calendar
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -57,8 +62,8 @@ fun NowScreen(vm: MareaViewModel, onMenu: (MenuTarget) -> Unit) {
     val data by Store.data.collectAsStateWithLifecycle()
     val tracks = vm.tracks.orEmpty()
     val moment = Moment.of(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
-    val recent = remember(vm.byId, data.stats) {
-        data.stats.entries.sortedByDescending { it.value.lastPlayed }.mapNotNull { vm.byId[it.key] }.take(12)
+    val recent = remember(vm.byId, data.history) {
+        data.history.filter { it.famous != null || it.trackId in vm.byId }.take(15)
     }
     val loved = remember(vm.byId, data.stats) {
         data.stats.entries.filter { it.value.count >= 3 }.sortedByDescending { it.value.count }
@@ -80,7 +85,40 @@ fun NowScreen(vm: MareaViewModel, onMenu: (MenuTarget) -> Unit) {
         item {
             ChordCard(moment, pool.size) { vm.playAll(tideMix(pool, data.stats, moment), shuffle = false) }
         }
-        shelf(R.string.sec_recent, recent, vm, onMenu)
+        if (recent.isNotEmpty()) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { SectionTitle(tr(R.string.sec_recent)) }
+                    TextButton(
+                        onClick = {
+                            vm.shelf = shelves.indexOf(R.string.history)
+                            vm.tab = Tab.COLLECTION
+                        },
+                        modifier = Modifier.padding(top = 16.dp, end = 8.dp)
+                    ) { Text(tr(R.string.history), fontWeight = FontWeight.Bold) }
+                }
+            }
+            item {
+                val songs = recent.mapNotNull { h -> h.trackId?.let { vm.byId[it] } }
+                val famous = recent.mapNotNull { it.famous }
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    items(recent, key = { it.key }) { h ->
+                        val track = h.trackId?.let { vm.byId[it] }
+                        val song = h.famous
+                        if (track != null) {
+                            TrackCard(track, vm.player.trackId == track.id, { onMenu(MenuTarget(track)) }) {
+                                vm.play(songs, songs.indexOf(track))
+                            }
+                        } else if (song != null) {
+                            StoreCard(null, song, { opened = song }) { if (!vm.playFamous(song, famous)) opened = song }
+                        }
+                    }
+                }
+            }
+        }
         if (vm.hits.isNotEmpty()) {
             item { SectionTitle(tr(R.string.hits)) }
             item {
@@ -106,14 +144,14 @@ fun NowScreen(vm: MareaViewModel, onMenu: (MenuTarget) -> Unit) {
 
 /** Posizione in classifica, copertina e titolo: il brano lo suona l'app musicale collegata. */
 @Composable
-private fun StoreCard(rank: Int, song: StoreSong, onOptions: () -> Unit, onClick: () -> Unit) {
+private fun StoreCard(rank: Int?, song: StoreSong, onOptions: () -> Unit, onClick: () -> Unit) {
     Column(
         Modifier.width(148.dp).clip(RoundedCornerShape(10.dp))
             .combinedClickable(onLongClick = onOptions, onClick = onClick).padding(bottom = 8.dp)
     ) {
         Cover(song.title.hashCode().toLong(), song.title, Modifier.size(148.dp), corner = 10, art = song.artworkUrl)
         Text(
-            "$rank. ${song.title}", Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp), maxLines = 1,
+            if (rank == null) song.title else "$rank. ${song.title}", Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp), maxLines = 1,
             overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium
         )
         Text(
@@ -225,7 +263,10 @@ fun SearchScreen(vm: MareaViewModel, onMenu: (MenuTarget) -> Unit) {
             },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+            keyboardActions = KeyboardActions(onSearch = {
+                Store.saveSearch(query)
+                focus.clearFocus()
+            }),
             shape = RoundedCornerShape(12.dp),
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = Foam.copy(alpha = 0.12f), unfocusedContainerColor = Foam.copy(alpha = 0.10f),
@@ -245,17 +286,33 @@ fun SearchScreen(vm: MareaViewModel, onMenu: (MenuTarget) -> Unit) {
             query.isNotBlank() && term.isNotEmpty() -> key(term) { Results(vm, term, phone, onMenu) }
             query.isNotBlank() -> SkeletonRows()
             genre != null -> key(genre) { GenreList(vm, genre, onMenu) }
-            else -> GenreGrid { vm.genre = it }
+            else -> GenreGrid(vm) { vm.genre = it }
         }
     }
 }
 
 @Composable
-private fun GenreGrid(onPick: (String) -> Unit) {
+private fun GenreGrid(vm: MareaViewModel, onPick: (String) -> Unit) {
+    val data by Store.data.collectAsStateWithLifecycle()
     LazyColumn(
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (data.searches.isNotEmpty()) item {
+            Column {
+                Text(tr(R.string.recent_searches), Modifier.padding(top = 8.dp, bottom = 4.dp), fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                data.searches.take(6).forEach { text ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { vm.query = text },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(painterResource(R.drawable.ic_history), null, Modifier.size(20.dp), tint = Mist)
+                        Text(text, Modifier.weight(1f).padding(horizontal = 14.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        IconAction(R.drawable.ic_close, tr(R.string.search_remove, text), Mist, 18) { Store.removeSearch(text) }
+                    }
+                }
+            }
+        }
         item {
             Text(tr(R.string.genres), Modifier.padding(top = 8.dp), fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
         }
@@ -309,6 +366,11 @@ private fun GenreList(vm: MareaViewModel, genre: String, onMenu: (MenuTarget) ->
 @Composable
 private fun Results(vm: MareaViewModel, term: String, phone: List<Track>, onMenu: (MenuTarget) -> Unit) {
     val focus = LocalFocusManager.current
+    // Aprire un risultato vuol dire che la ricerca è servita: la si ricorda.
+    fun done() {
+        Store.saveSearch(term)
+        focus.clearFocus()
+    }
     val scope = rememberCoroutineScope()
     val scroll = rememberLazyListState()
     val country = LocalConfiguration.current.locales[0].country
@@ -358,7 +420,7 @@ private fun Results(vm: MareaViewModel, term: String, phone: List<Track>, onMenu
         if (filter == SearchFilter.ARTISTS) {
             items(artists, key = { it.id }) { a ->
                 GroupRow(onlineId(a.id), a.name, "Audius", corner = 28, art = a.picture) {
-                    focus.clearFocus()
+                    done()
                     vm.detail = Detail.Artist(a.name, a.id)
                 }
             }
@@ -366,7 +428,7 @@ private fun Results(vm: MareaViewModel, term: String, phone: List<Track>, onMenu
             else if (artists.isEmpty()) item { NothingFound() }
         }
         if (filter == SearchFilter.PLAYLISTS) {
-            playlistRows(mine, playlists, vm) { focus.clearFocus() }
+            playlistRows(mine, playlists, vm) { done() }
             if (foundPlaylists == null) item { SkeletonRows() }
             else if (mine.isEmpty() && playlists.isEmpty()) item { NothingFound() }
         }
@@ -380,7 +442,7 @@ private fun Results(vm: MareaViewModel, term: String, phone: List<Track>, onMenu
                     items(artists, key = { it.id }) { a ->
                         Column(
                             Modifier.width(92.dp).clip(RoundedCornerShape(12.dp)).clickable {
-                                focus.clearFocus()
+                                done()
                                 vm.detail = Detail.Artist(a.name, a.id)
                             },
                             horizontalAlignment = Alignment.CenterHorizontally
@@ -405,7 +467,7 @@ private fun Results(vm: MareaViewModel, term: String, phone: List<Track>, onMenu
             }
             items(if (allFamous) famous else famous.take(4)) { s ->
                 StoreRow(s, onOptions = { opened = s }) {
-                    focus.clearFocus()
+                    done()
                     if (!vm.playFamous(s, famous)) opened = s
                 }
             }
@@ -416,7 +478,7 @@ private fun Results(vm: MareaViewModel, term: String, phone: List<Track>, onMenu
         if (showSongs && state is Load.Ready && songs.isEmpty()) item { NothingFound() }
         if (showSongs) itemsIndexed(songs, key = { _, t -> t.id }) { i, t ->
             TrackRow(t, vm.player.trackId == t.id, { onMenu(MenuTarget(t)) }) {
-                focus.clearFocus()
+                done()
                 vm.play(songs, i)
             }
         }
@@ -441,7 +503,7 @@ private fun Results(vm: MareaViewModel, term: String, phone: List<Track>, onMenu
         }
         if (filter == SearchFilter.ALL && (mine.isNotEmpty() || playlists.isNotEmpty())) {
             item { SectionTitle(tr(R.string.playlists)) }
-            playlistRows(mine, playlists.take(6), vm) { focus.clearFocus() }
+            playlistRows(mine, playlists.take(6), vm) { done() }
         }
         if (state is Load.Ready) item {
             Text(tr(R.string.powered), Modifier.padding(horizontal = 20.dp, vertical = 12.dp), color = Mist, fontSize = 12.sp)
@@ -503,7 +565,7 @@ private fun StoreRow(song: StoreSong, onOptions: () -> Unit, onClick: () -> Unit
 // ---------- Raccolta ----------
 
 private val shelves = listOf(
-    R.string.favorites, R.string.playlists, R.string.on_phone, R.string.albums, R.string.artists
+    R.string.favorites, R.string.playlists, R.string.history, R.string.on_phone, R.string.albums, R.string.artists
 )
 
 @Composable
@@ -526,13 +588,14 @@ fun CollectionScreen(vm: MareaViewModel, access: PhoneAccess, onMenu: (MenuTarge
                 FilterChip(selected = shelf == i, onClick = { vm.shelf = i }, label = { Text(tr(name)) })
             }
         }
-        when (shelf) {
-            0 -> {
+        when (shelves[shelf]) {
+            R.string.history -> HistoryList(vm, onMenu)
+            R.string.favorites -> {
                 val list = data.favorites.mapNotNull { vm.byId[it] }
                 if (list.isEmpty()) EmptyState(tr(R.string.nofav_title), tr(R.string.nofav_body))
                 else TrackList(vm, list, null, onMenu)
             }
-            1 -> LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+            R.string.playlists -> LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
                 item { MenuRow(R.drawable.ic_add, tr(R.string.new_playlist), Amber) { naming = true } }
                 items(data.playlists, key = { it.id }) { p ->
                     val list = p.trackIds.mapNotNull { vm.byId[it] }
@@ -545,12 +608,12 @@ fun CollectionScreen(vm: MareaViewModel, access: PhoneAccess, onMenu: (MenuTarge
                     }
                 }
             }
-            2 -> when {
+            R.string.on_phone -> when {
                 !access.granted -> AskPhoneAccess(access)
                 tracks.isEmpty() -> EmptyState(tr(R.string.empty_title), tr(R.string.empty_body))
                 else -> TrackList(vm, tracks, null, onMenu)
             }
-            3 -> {
+            R.string.albums -> {
                 val albums = remember(tracks) {
                     tracks.groupBy { it.albumId }.values.sortedBy { normalize(it.first().album) }
                 }
@@ -579,6 +642,63 @@ fun CollectionScreen(vm: MareaViewModel, access: PhoneAccess, onMenu: (MenuTarge
         Store.createPlaylist(name)
         naming = false
     }
+}
+
+/** Tutti gli ascolti, giorno per giorno. */
+@Composable
+private fun HistoryList(vm: MareaViewModel, onMenu: (MenuTarget) -> Unit) {
+    val data by Store.data.collectAsStateWithLifecycle()
+    var opened by remember { mutableStateOf<StoreSong?>(null) }
+    var confirming by remember { mutableStateOf(false) }
+    val shown = remember(vm.byId, data.history) { data.history.filter { it.famous != null || it.trackId in vm.byId } }
+    if (shown.isEmpty()) {
+        EmptyState(tr(R.string.history_empty), tr(R.string.history_empty_body))
+        return
+    }
+    val days = remember(shown) {
+        shown.groupBy { Instant.ofEpochMilli(it.at).atZone(ZoneId.systemDefault()).toLocalDate() }
+    }
+    val songs = remember(shown) { shown.mapNotNull { h -> h.trackId?.let { vm.byId[it] } } }
+    val famous = remember(shown) { shown.mapNotNull { it.famous } }
+    val today = LocalDate.now()
+    val format = DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(LocalConfiguration.current.locales[0])
+
+    LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+        days.forEach { (day, list) ->
+            item(key = "giorno$day") {
+                SectionTitle(
+                    when (day) {
+                        today -> tr(R.string.today)
+                        today.minusDays(1) -> tr(R.string.yesterday)
+                        else -> day.format(format)
+                    }
+                )
+            }
+            items(list, key = { it.key }) { h ->
+                val track = h.trackId?.let { vm.byId[it] }
+                val song = h.famous
+                if (track != null) {
+                    TrackRow(track, vm.player.trackId == track.id, { onMenu(MenuTarget(track)) }) { vm.play(songs, songs.indexOf(track)) }
+                } else if (song != null) {
+                    StoreRow(song, { opened = song }) { if (!vm.playFamous(song, famous)) opened = song }
+                }
+            }
+        }
+        item { MenuRow(R.drawable.ic_trash, tr(R.string.history_clear), Mist) { confirming = true } }
+    }
+    opened?.let { FamousSheet(vm, it) { opened = null } }
+    if (confirming) AlertDialog(
+        onDismissRequest = { confirming = false },
+        title = { Text(tr(R.string.history_clear)) },
+        text = { Text(tr(R.string.history_clear_body)) },
+        confirmButton = {
+            TextButton(onClick = {
+                confirming = false
+                Store.clearHistory()
+            }) { Text(tr(R.string.delete)) }
+        },
+        dismissButton = { TextButton(onClick = { confirming = false }) { Text(tr(R.string.cancel)) } }
+    )
 }
 
 @Composable

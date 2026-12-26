@@ -142,6 +142,15 @@
     <string name="yt_terms">Términos de YouTube</string>
     <string name="google_privacy">Privacidad de Google</string>
     <string name="key_needed">Para escucharla aquí hace falta la clave gratuita de YouTube</string>
+    <string name="history">Historial</string>
+    <string name="history_empty">El historial está vacío</string>
+    <string name="history_empty_body">Las canciones que escuches aparecen aquí y se conservan al cerrar la app.</string>
+    <string name="history_clear">Borrar historial</string>
+    <string name="history_clear_body">Las mezclas también empiezan de cero. Las favoritas y las playlists se conservan.</string>
+    <string name="today">Hoy</string>
+    <string name="yesterday">Ayer</string>
+    <string name="recent_searches">Búsquedas recientes</string>
+    <string name="search_remove">Quitar %1$s de las búsquedas</string>
     <plurals name="tracks">
         <item quantity="one">%d canción</item>
         <item quantity="other">%d canciones</item>

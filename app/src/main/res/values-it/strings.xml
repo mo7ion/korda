@@ -142,6 +142,15 @@
     <string name="yt_terms">Termini di YouTube</string>
     <string name="google_privacy">Privacy di Google</string>
     <string name="key_needed">Per ascoltarlo qui serve la chiave YouTube gratuita</string>
+    <string name="history">Cronologia</string>
+    <string name="history_empty">La cronologia è vuota</string>
+    <string name="history_empty_body">I brani che ascolti compaiono qui e restano anche se chiudi l\'app.</string>
+    <string name="history_clear">Cancella cronologia</string>
+    <string name="history_clear_body">Anche i mix ripartono da zero. Preferiti e playlist restano.</string>
+    <string name="today">Oggi</string>
+    <string name="yesterday">Ieri</string>
+    <string name="recent_searches">Ricerche recenti</string>
+    <string name="search_remove">Togli %1$s dalle ricerche</string>
     <plurals name="tracks">
         <item quantity="one">%d brano</item>
         <item quantity="other">%d brani</item>

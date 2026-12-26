@@ -220,6 +220,7 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
     val videoPosition = mutableLongStateOf(0L)
     val videoCommands = MutableSharedFlow<String>(extraBufferCapacity = 16)
     private var videoJob: Job? = null
+    private var logged: VideoSong? = null
 
     fun playVideo(list: List<StoreSong>, index: Int) {
         if (index !in list.indices) return
@@ -293,6 +294,11 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
     fun onVideoState(value: Int) {
         if (video == null || videoStatus != VideoStatus.READY) return
         if (value == 1 || value == 2 || value == 0) videoPlaying = value == 1
+        // Entra in cronologia solo ciò che è partito davvero, una volta per ascolto.
+        if (value == 1 && logged !== video) {
+            logged = video
+            video?.let { Store.recordFamous(it.song) }
+        }
         if (value == 0) nextVideo()
     }
 
@@ -319,7 +325,7 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             val ok = try {
-                withContext(Dispatchers.IO) { Videos.works(key) }
+                withContext(Dispatchers.IO) { Videos.works(app, key) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: KeyRefused) {
@@ -354,7 +360,7 @@ class MareaViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 starting = null
             }
-            if (!ok) unanswered = target to song
+            if (ok) Store.recordFamous(song) else unanswered = target to song
         }
     }
 

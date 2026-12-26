@@ -30,7 +30,7 @@ data class InfoState(
 
 /** Testi da LRCLIB e autori da MusicBrainz. Restano solo in memoria: Korda non ne salva copie. */
 object SongInfo {
-    const val AGENT = "Korda/3.5 (https://github.com/mo7ion/korda)"
+    const val AGENT = "Korda/3.8 (https://github.com/mo7ion/korda)"
     private val lyricsCache = LinkedHashMap<String, List<LyricLine>>()
     private val creditsCache = LinkedHashMap<String, Credits>()
     private val oneAtATime = Mutex()
@@ -75,20 +75,26 @@ object SongInfo {
         return parseLyrics(o.text("plainLyrics")).ifEmpty { synced.map { it.copy(timeMs = null) } }
     }
 
-    /** MusicBrainz accetta al massimo una richiesta al secondo. */
+    private val answers = LinkedHashMap<String, String>()
+
+    /** MusicBrainz accetta al massimo una richiesta al secondo e, se affollato, chiede di riprovare. */
     private suspend fun ask(path: String): JSONObject = oneAtATime.withLock {
-        delay((1_100 - (System.currentTimeMillis() - lastRequest)).coerceIn(0, 1_100))
-        lastRequest = System.currentTimeMillis()
-        val address = "https://musicbrainz.org/ws/2/$path&fmt=json"
-        val text = try {
-            Catalog.getText(address, AGENT)
-        } catch (e: IOException) {
-            // Quando è affollato risponde con un errore momentaneo: un secondo tentativo spesso basta.
-            delay(1_600)
+        synchronized(answers) { answers[path] }?.let { return@withLock JSONObject(it) }
+        var attempt = 0
+        while (true) {
+            delay((1_100 - (System.currentTimeMillis() - lastRequest)).coerceIn(0, 1_100))
             lastRequest = System.currentTimeMillis()
-            Catalog.getText(address, AGENT)
+            try {
+                val text = Catalog.getText("https://musicbrainz.org/ws/2/$path&fmt=json", AGENT) ?: "{}"
+                return@withLock JSONObject(answers.keep(path, text))
+            } catch (e: IOException) {
+                attempt++
+                if (attempt >= 4) throw e
+                delay(attempt * 1_500L)
+            }
         }
-        JSONObject(text ?: "{}")
+        @Suppress("UNREACHABLE_CODE")
+        JSONObject()
     }
 
     suspend fun credits(title: String, artist: String): Credits {
@@ -100,7 +106,7 @@ object SongInfo {
             val recordings = ask("recording?query=$query&limit=8").optJSONArray("recordings").objects()
                 .filter { it.optInt("score") >= 80 && normalize(what) in normalize(it.optString("title")) }
             for (r in recordings.take(3)) {
-                val relations = ask("recording/${r.getString("id")}?inc=work-rels+work-level-rels+artist-rels")
+                val relations = ask("recording/${r.getString("id")}?inc=work-rels+work-level-rels+artist-rels+url-rels")
                     .optJSONArray("relations").objects()
                 val works = relations.mapNotNull { it.optJSONObject("work") }.flatMap { it.optJSONArray("relations").objects() }
                 val credits = Credits(
@@ -120,7 +126,7 @@ object SongInfo {
             .optJSONArray("recordings").objects()
             .filter { it.optInt("score") >= 90 && normalize(cleanTitle(it.optString("title"))) == normalize(what) }
         for (r in recordings.take(3)) {
-            val ids = ask("recording/${r.getString("id")}?inc=url-rels").optJSONArray("relations").objects()
+            val ids = ask("recording/${r.getString("id")}?inc=work-rels+work-level-rels+artist-rels+url-rels").optJSONArray("relations").objects()
                 .mapNotNull { it.optJSONObject("url")?.optString("resource") }
                 .filter { "youtube.com/" in it || "youtu.be/" in it }
                 .mapNotNull { videoLink.find(it)?.groupValues?.get(1) }

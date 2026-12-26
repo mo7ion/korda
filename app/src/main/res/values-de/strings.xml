@@ -142,6 +142,15 @@
     <string name="yt_terms">YouTube-Bedingungen</string>
     <string name="google_privacy">Google-Datenschutz</string>
     <string name="key_needed">Zum Abspielen hier brauchst du den kostenlosen YouTube-Schlüssel</string>
+    <string name="history">Verlauf</string>
+    <string name="history_empty">Der Verlauf ist leer</string>
+    <string name="history_empty_body">Gehörte Songs erscheinen hier und bleiben auch nach dem Schließen der App.</string>
+    <string name="history_clear">Verlauf löschen</string>
+    <string name="history_clear_body">Auch die Mixe beginnen neu. Favoriten und Playlists bleiben.</string>
+    <string name="today">Heute</string>
+    <string name="yesterday">Gestern</string>
+    <string name="recent_searches">Letzte Suchen</string>
+    <string name="search_remove">%1$s aus den Suchen entfernen</string>
     <plurals name="tracks">
         <item quantity="one">%d Song</item>
         <item quantity="other">%d Songs</item>

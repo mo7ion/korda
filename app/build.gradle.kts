@@ -13,7 +13,14 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "3.5"
+        versionName = "3.8"
+    }
+
+    // Optional default YouTube Data API key: it comes from the build environment and is never in the source code.
+    defaultConfig {
+        val youtubeKey = providers.environmentVariable("YOUTUBE_KEY").orNull.orEmpty().trim()
+        require(Regex("[A-Za-z0-9_-]*").matches(youtubeKey)) { "YOUTUBE_KEY has an unexpected format" }
+        buildConfigField("String", "YOUTUBE_KEY", "\"$youtubeKey\"")
     }
 
     // The official signing key is private. Without it, builds use the local debug key.
@@ -49,7 +56,10 @@ android {
             "-opt-in=androidx.compose.foundation.layout.ExperimentalLayoutApi"
         )
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     lint { checkReleaseBuilds = false }
 }
 

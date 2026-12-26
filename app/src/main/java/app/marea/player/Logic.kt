@@ -192,3 +192,7 @@ fun videoRank(videoTitle: String, channel: String, title: String, artist: String
     val rank = (if (official) (if (by.endsWith("- topic")) 0 else 1) else 5) + if (altered) 10 else 0
     return rank.takeIf { it < 15 }
 }
+
+/** Porta [item] in cima togliendo il doppione, senza superare [limit]. */
+fun <T> List<T>.toTop(item: T, limit: Int, same: (T, T) -> Boolean): List<T> =
+    (listOf(item) + filterNot { same(it, item) }).take(limit)

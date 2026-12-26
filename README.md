@@ -31,9 +31,11 @@ Without the project's private signing key, the APK is signed with your local deb
 
 Built with Kotlin, Jetpack Compose, Media3 and Coil.
 
+To include a default YouTube Data API key in your own build, set the `YOUTUBE_KEY` environment variable. Never commit it.
+
 ## Privacy
 
-Favorites, playlists and listening history stay on your phone, and may be included in your Android backup if you have it enabled. Searches go to Audius and to the Apple iTunes Search API; the title and artist of the song shown in the player go to LRCLIB (lyrics) and MusicBrainz (credits); playback requests for online songs go to Audius. Popular songs use YouTube API Services: by playing them you agree to the [YouTube Terms of Service](https://www.youtube.com/t/terms), and the [Google Privacy Policy](https://policies.google.com/privacy) applies. To find the right video, Korda asks Wikidata and MusicBrainz, or YouTube itself if you add your own free API key, which is stored on your device and sent only to Google. Videos pause when you leave the app.
+Favorites, playlists, listening history and recent searches stay on your phone, and may be included in your Android backup if you have it enabled. Searches go to Audius and to the Apple iTunes Search API; the title and artist of the song shown in the player go to LRCLIB (lyrics) and MusicBrainz (credits); playback requests for online songs go to Audius. Popular songs use YouTube API Services: by playing them you agree to the [YouTube Terms of Service](https://www.youtube.com/t/terms), and the [Google Privacy Policy](https://policies.google.com/privacy) applies. To find the right video, Korda asks Wikidata and MusicBrainz, or YouTube itself if you add your own free API key, which is stored on your device and sent only to Google. Videos pause when you leave the app.
 
 Controlling another music app is optional and needs Android's notification access. Korda uses it only for media controls and does not read or store notifications. The limits of the other app, such as ads or skips, still apply.
 

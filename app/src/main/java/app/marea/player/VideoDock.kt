@@ -276,7 +276,7 @@ private fun VideoNotice(vm: MareaViewModel, song: StoreSong, onKey: () -> Unit) 
         CircularProgressIndicator(color = Foam)
         return
     }
-    val noKey = Videos.key(context).isEmpty()
+    val noKey = Videos.activeKey(context).isEmpty()
     Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             tr(

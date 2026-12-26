@@ -142,6 +142,15 @@
     <string name="yt_terms">YouTube Terms</string>
     <string name="google_privacy">Google Privacy</string>
     <string name="key_needed">To play it here you need the free YouTube key</string>
+    <string name="history">History</string>
+    <string name="history_empty">Your history is empty</string>
+    <string name="history_empty_body">Songs you play appear here and stay after you close the app.</string>
+    <string name="history_clear">Clear history</string>
+    <string name="history_clear_body">Mixes also start over. Favorites and playlists stay.</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="recent_searches">Recent searches</string>
+    <string name="search_remove">Remove %1$s from searches</string>
     <plurals name="tracks">
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>
